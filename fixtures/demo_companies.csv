@@ -1,0 +1,5 @@
+source_record_id,legal_name,country_code,region,qualification,website,contact_name,contact_email
+DEMO-001,云川智造示例有限公司,CN,北京市,合成专精特新样例,https://yun-chuan.example.invalid,示例联系人,prospect@example.invalid
+DEMO-002,云川智造示例有限公司,CN,北京市,合成专精特新样例,https://yun-chuan.example.invalid,示例联系人,prospect@example.invalid
+DEMO-003,云川智能示例有限公司,CN,北京市,合成资质样例,https://yun-chuan-ai.example.invalid,待复核联系人,public@example.invalid
+DEMO-004,青岳工业示例有限公司,CN,,合成资质样例,https://qing-yue.example.invalid,,

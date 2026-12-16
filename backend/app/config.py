@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     api_base_url: str = "http://localhost:8000"
     database_url: str = "postgresql+psycopg://ai_sales:local-development-only@localhost:5432/ai_sales"
     redis_url: str = "redis://localhost:6379/0"
+    queue_prefix: str = ""
     secret_key: str = "development-only-change-me"
     session_cookie_secure: bool = False
 

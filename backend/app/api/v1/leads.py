@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...errors import DomainError
-from ...models import ICPRule, Lead, LeadStateHistory, ScoreResult, User
+from ...models import Contact, ContactPoint, ICPRule, Lead, LeadStateHistory, ScoreResult, User
 from ...schemas.companies import LeadAction, ScoreRequest
+from ...security import decrypt_contact_value, mask_contact_value
 from ...services.jobs.service import enqueue_background_job
 from ...services.prospecting.service import change_lead_state
 from ..deps import get_current_user, require_csrf, require_roles
@@ -89,8 +90,26 @@ def get_lead(lead_id: str, db: Session = Depends(get_db), actor: User = Depends(
     history = db.scalars(
         select(LeadStateHistory).where(LeadStateHistory.lead_id == lead.id).order_by(LeadStateHistory.created_at)
     ).all()
+    contact = db.get(Contact, lead.primary_contact_id) if lead.primary_contact_id else None
+    points = db.scalars(select(ContactPoint).where(ContactPoint.contact_id == contact.id)).all() if contact else []
     return {
         **lead_payload(lead, scores[0] if scores else None),
+        "contact": {
+            "id": str(contact.id),
+            "full_name": contact.full_name,
+            "points": [
+                {
+                    "id": str(point.id),
+                    "kind": point.kind,
+                    "masked_value": mask_contact_value(point.kind, decrypt_contact_value(point.value_ciphertext)),
+                    "outreach_eligibility": point.outreach_eligibility,
+                    "version": point.version,
+                }
+                for point in points
+            ],
+        }
+        if contact
+        else None,
         "score_history": [score_payload(score) for score in scores],
         "state_history": [
             {

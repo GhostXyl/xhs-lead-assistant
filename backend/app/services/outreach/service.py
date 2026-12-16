@@ -78,7 +78,6 @@ def create_draft_task(
         raise DomainError(409, "LEAD_INELIGIBLE", "只有合格线索可以创建草稿")
     if point.contact_id != lead.primary_contact_id or point.org_id != actor.org_id:
         raise DomainError(422, "VALIDATION_ERROR", "联系点不属于该线索")
-    validate_eligibility(point, purpose)
     task = OutreachTask(
         org_id=lead.org_id,
         lead_id=lead.id,

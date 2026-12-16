@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+import path from "node:path";
+import { login } from "./helpers";
+
+test("import to qualified lead, inbound draft, Mailpit and unsubscribe", async ({ page, request }) => {
+  const email = `browser-${Date.now()}@example.invalid`;
+  await login(page);
+  await page.getByRole("link", { name: "导入中心", exact: true }).click();
+  await page.getByLabel("选择 CSV、XLSX 或 DOCX").setInputFiles(path.resolve("..", "fixtures", "demo_companies.csv"));
+  await page.getByRole("button", { name: "上传并预检" }).click();
+  await expect(page.getByText(/文件已上传，检查预览/)).toBeVisible();
+  await expect(page.getByLabel("字段映射 JSON")).toHaveValue(/legal_name/);
+  await page.getByRole("button", { name: "保存映射" }).click();
+  await page.getByRole("button", { name: "开始导入" }).click();
+  await expect(page.getByText("已完成", { exact: true }).last()).toBeVisible({ timeout: 45_000 });
+
+  await page.getByRole("link", { name: "企业", exact: true }).click();
+  await page.getByRole("link", { name: "云川智造示例有限公司", exact: true }).first().click();
+  await page.getByRole("button", { name: "创建候选线索" }).click();
+  await page.getByRole("link", { name: "线索池", exact: true }).click();
+  let row = page.locator("tbody tr").filter({ hasText: "云川智造示例有限公司" }).filter({ hasText: "prospecting" }).first();
+  await row.getByRole("button", { name: "确认", exact: true }).click();
+  await page.getByRole("button", { name: "提交状态变更" }).click();
+
+  await page.goto("/f/product-inquiry");
+  await page.getByLabel("姓名").fill("端到端示例联系人");
+  await page.getByLabel("企业").fill("云川智造示例有限公司");
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByLabel("咨询内容").fill("请回复这次端到端合成咨询");
+  await page.getByLabel("回应本次咨询").check();
+  await page.getByRole("button", { name: "提交咨询" }).click();
+  await expect(page.getByText("已收到您的咨询")).toBeVisible();
+
+  await page.goto("/leads");
+  row = page.locator("tbody tr").filter({ hasText: "云川智造示例有限公司" }).filter({ hasText: "inbound" }).first();
+  await row.getByRole("button", { name: "确认", exact: true }).click();
+  await page.getByRole("button", { name: "提交状态变更" }).click();
+  await page.getByRole("link", { name: "触达任务", exact: true }).click();
+  await page.getByRole("button", { name: "新建草稿" }).click();
+  const leadSelect = page.getByLabel("合格线索");
+  const inboundOption = leadSelect.locator("option").filter({ hasText: "inbound" }).first();
+  await leadSelect.selectOption(await inboundOption.getAttribute("value"));
+  await page.getByRole("button", { name: "创建并入队" }).click();
+  const taskRow = page.locator("tbody tr").first();
+  await expect(taskRow.getByText("测试生成器")).toBeVisible({ timeout: 30_000 });
+  await taskRow.getByRole("link", { name: "审核与详情" }).click();
+  await expect(page.getByLabel("邮件主题")).toHaveValue("关于您提交的产品咨询");
+  await page.getByLabel("纯文本正文").fill("端到端人工审核后的合成回复，仅用于本地捕获。");
+  await page.getByRole("button", { name: "保存编辑" }).click();
+  await page.reload();
+  await expect(page.getByLabel("纯文本正文")).toHaveValue(/端到端人工审核/);
+  await page.getByRole("button", { name: "提交审批" }).click();
+  await page.getByRole("button", { name: "批准当前内容" }).click();
+  await page.getByRole("button", { name: "加入本地投递队列" }).click();
+  await expect(page.getByText("已投递到本地捕获服务", { exact: true })).toBeVisible({ timeout: 45_000 });
+
+  const messagesResponse = await request.get("http://127.0.0.1:8025/api/v1/messages");
+  const messages = await messagesResponse.json();
+  const message = messages.messages.find((item: any) => item.Subject === "关于您提交的产品咨询");
+  expect(message).toBeTruthy();
+  const detailResponse = await request.get(`http://127.0.0.1:8025/api/v1/message/${message.ID}`);
+  const detail = await detailResponse.json();
+  expect(detail.To[0].Address).toBe(email);
+  expect(detail.Text).toContain("端到端人工审核");
+  const token = detail.Text.match(/token=([^\s>]+)/)?.[1];
+  expect(token).toBeTruthy();
+  await page.goto(`/unsubscribe?token=${encodeURIComponent(token)}`);
+  await page.getByRole("button", { name: "确认退订" }).click();
+  await expect(page.getByText("退订请求已处理")).toBeVisible();
+  await page.goto("/suppressions");
+  await expect(page.getByText("email_unsubscribe", { exact: true })).toBeVisible();
+});

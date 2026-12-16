@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .api.public import router as public_router
 from .api.v1.router import router as api_router
 from .config import get_settings
 from .db import get_db
@@ -28,6 +29,7 @@ app = FastAPI(
     openapi_url=None if is_production else "/openapi.json",
 )
 app.include_router(api_router)
+app.include_router(public_router)
 
 
 @app.middleware("http")

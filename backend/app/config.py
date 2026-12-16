@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     http_fetch_max_bytes: int = 5242880
     http_fetch_timeout_seconds: int = 10
     candidate_threshold: float = 0.80
+    public_form_rate_limit: int = 10
+    public_body_max_bytes: int = 65536
     log_level: str = "INFO"
 
     @model_validator(mode="after")

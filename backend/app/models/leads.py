@@ -29,7 +29,7 @@ class Lead(UUIDPrimaryKey, Base):
 
     org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), index=True)
     company_id: Mapped[UUID] = mapped_column(ForeignKey("companies.id", ondelete="RESTRICT"), index=True)
-    primary_contact_id: Mapped[UUID | None] = mapped_column(Uuid)
+    primary_contact_id: Mapped[UUID | None] = mapped_column(ForeignKey("contacts.id", ondelete="SET NULL"))
     origin: Mapped[str] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(30), default="candidate", index=True)
     owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

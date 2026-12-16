@@ -3,6 +3,15 @@ from .auth import LoginAttempt, Organization, SessionToken, User
 from .base import Base, CreatedAt, UUIDPrimaryKey, utc_now
 from .companies import Company, CompanyAlias, CompanyFact, CompanyIdentifier, DuplicateCandidate
 from .imports import EvidenceItem, ImportBatch, RawRecord
+from .inbound import (
+    Contact,
+    ContactPoint,
+    FormDefinition,
+    FormSubmission,
+    Interaction,
+    ProcessingRecord,
+    PublicRateLimit,
+)
 from .jobs import BackgroundJob, OutboxEvent
 from .leads import ICPRule, Lead, LeadStateHistory, ScoreResult
 from .sources import DataSource
@@ -20,6 +29,13 @@ __all__ = [
     "CompanyAlias",
     "CompanyFact",
     "CompanyIdentifier",
+    "Contact",
+    "ContactPoint",
+    "FormDefinition",
+    "FormSubmission",
+    "Interaction",
+    "ProcessingRecord",
+    "PublicRateLimit",
     "DuplicateCandidate",
     "ICPRule",
     "Lead",

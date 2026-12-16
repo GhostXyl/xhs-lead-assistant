@@ -210,6 +210,17 @@ def execute_import(batch_id: UUID | str, session_factory: sessionmaker = Session
                 counts["companies_created"] += int(resolution.created)
                 counts["companies_linked"] += int(not resolution.created)
                 counts["candidate_duplicates"] += resolution.candidates
+                if mapped.get("contact_email"):
+                    from ..inbound.service import create_imported_contact
+
+                    create_imported_contact(
+                        session,
+                        resolution.company,
+                        mapped.get("contact_name"),
+                        mapped["contact_email"],
+                        source,
+                        batch.created_by,
+                    )
             if not mapped.get("identifier_value"):
                 counts["missing_identifier"] += 1
         batch.counts = counts

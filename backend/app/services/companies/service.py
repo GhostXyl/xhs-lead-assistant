@@ -76,17 +76,28 @@ def append_source_facts(db, company, values, evidence, actor_id):
             )
 
 
+def candidate_prefilter_threshold(value: str, threshold: float) -> float:
+    if re.search(r"[\u3400-\u9fff]", value):
+        return min(threshold, 0.20)
+    return threshold
+
+
 def find_fuzzy_candidates(db, company: Company) -> int:
     threshold = get_settings().candidate_threshold
     candidates = []
     if db.bind.dialect.name == "postgresql":
         similarity = func.similarity(Company.normalized_name, company.normalized_name)
-        statement = select(Company, similarity.label("score")).where(
-            Company.org_id == company.org_id,
-            Company.country_code == company.country_code,
-            Company.status == "active",
-            Company.id != company.id,
-            similarity >= threshold,
+        statement = (
+            select(Company, similarity.label("score"))
+            .where(
+                Company.org_id == company.org_id,
+                Company.country_code == company.country_code,
+                Company.status == "active",
+                Company.id != company.id,
+                similarity >= candidate_prefilter_threshold(company.normalized_name, threshold),
+            )
+            .order_by(similarity.desc())
+            .limit(100)
         )
         candidates = [(item, score) for item, score in db.execute(statement).all()]
     else:

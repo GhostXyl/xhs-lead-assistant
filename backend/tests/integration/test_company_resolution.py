@@ -4,6 +4,7 @@ from sqlalchemy import select
 
 from app.models import (
     AuditLog,
+    Company,
     CompanyFact,
     DuplicateCandidate,
     EvidenceItem,
@@ -68,6 +69,18 @@ def test_fuzzy_name_only_creates_review_candidate(db, source, admin_user):
 
     assert first.company.id != second.company.id
     candidate = db.scalar(select(DuplicateCandidate).where(DuplicateCandidate.company_id == second.company.id))
+    if candidate is None:
+        from sqlalchemy import func
+
+        database_score = db.scalar(
+            select(func.similarity(Company.normalized_name, second.company.normalized_name)).where(
+                Company.id == first.company.id
+            )
+        )
+        raise AssertionError(
+            f"candidate missing: first={first.company.normalized_name}, "
+            f"second={second.company.normalized_name}, database_score={database_score}"
+        )
     assert candidate.candidate_company_id == first.company.id
     assert candidate.status == "pending"
     assert candidate.score >= 0.80

@@ -89,5 +89,7 @@ def test_real_worker_imports_each_file_twice(db, admin_user, source, tmp_path, m
         assert db.query(RawRecord).filter_by(batch_id=batch.id).count() > 0
     assert db.query(BackgroundJob).filter_by(status="completed").count() == 6
     assert db.query(OutboxEvent).filter_by(status="published").count() == 6
-    assert db.query(Company).count() == 7
+    company_names = db.query(Company.legal_name).all()
+    batch_counts = {stored.original_filename: stored.counts for stored in db.query(ImportBatch).all()}
+    assert db.query(Company).count() == 7, {"company_names": company_names, "batch_counts": batch_counts}
     redis_client.flushdb()

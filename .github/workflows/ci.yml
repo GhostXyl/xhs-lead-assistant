@@ -53,6 +53,7 @@ jobs:
             tail -n 200 var/pytest.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          python scripts/report_ci_failure.py var/pytest.log
       - name: Run static checks
         run: cd backend && uv run --extra dev ruff check app tests migrations
       - name: Build frontend

@@ -1,9 +1,0 @@
-from typing import Protocol
-
-from .schemas import NormalizedEvent, SendMessageCommand, SendResult
-
-
-class ChannelAdapter(Protocol):
-    def verify_webhook(self, headers: dict[str, str], body: bytes) -> bool: ...
-    def parse_event(self, body: bytes) -> NormalizedEvent: ...
-    def send_message(self, account_external_ref: str, command: SendMessageCommand, idempotency_key: str) -> SendResult: ...

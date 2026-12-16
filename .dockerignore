@@ -1,0 +1,14 @@
+.git
+.worktrees
+.env
+.venv
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+**/dist
+var
+*.db
+*.sqlite3
+*.log
+playwright-report
+test-results

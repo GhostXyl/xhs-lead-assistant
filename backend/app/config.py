@@ -1,33 +1,71 @@
 from functools import lru_cache
+from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(extra="ignore")
+    model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
 
-    app_name: str = "小红书客户触达与 AI 接待系统"
-    environment: str = "local"
-    database_url: str = "sqlite:///./xhs_mvp.db"
-    channel_provider: str = "mock"
-    mock_webhook_secret: str = "local-mock-secret"
-    webhook_tolerance_seconds: int = 300
-    ai_auto_send_enabled: bool = False
-    ai_allowed_account_ids: str = ""
-    ai_allowed_hours: str = "00:00-23:59"
-    max_outbound_per_contact: int = 5
-    max_outbound_per_account: int = 100
-    send_window_hours: int = 24
-    outbox_max_attempts: int = 5
-    outbox_poll_seconds: float = 1.0
-    crm_sync_enabled: bool = False
-    crm_provider: str = "mock"
-    policy_version: str = "v1"
-    prompt_version: str = "reply_v1"
+    app_env: str = "development"
+    app_name: str = "AI Sales"
+    app_base_url: str = "http://localhost:5173"
+    api_base_url: str = "http://localhost:8000"
+    database_url: str = "postgresql+psycopg://ai_sales:local-development-only@localhost:5432/ai_sales"
+    redis_url: str = "redis://localhost:6379/0"
+    secret_key: str = "development-only-change-me"
+    session_cookie_secure: bool = False
 
-    @property
-    def allowed_account_ids(self) -> set[str]:
-        return {value.strip() for value in self.ai_allowed_account_ids.split(",") if value.strip()}
+    data_mode: str = "demo"
+    enabled_connectors: str = "demo,file,manual"
+    online_connectors_enabled: bool = False
+    ai_provider: str = "mock"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = ""
+    ai_timeout_seconds: int = 60
+
+    mail_provider: str = "mailpit"
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = False
+    mail_from_address: str = "demo@example.invalid"
+    mail_from_name: str = "AI Sales Demo"
+    enable_real_sending: bool = False
+    outreach_daily_limit: int = 20
+    outreach_recipient_cooldown_days: int = 30
+    outreach_max_attempts: int = 3
+
+    evidence_storage_path: Path = ROOT_DIR / "var" / "evidence"
+    import_storage_path: Path = ROOT_DIR / "var" / "imports"
+    import_max_file_mb: int = 20
+    import_max_rows: int = 50000
+    import_max_uncompressed_mb: int = 100
+    http_fetch_max_bytes: int = 5242880
+    http_fetch_timeout_seconds: int = 10
+    candidate_threshold: float = 0.80
+    log_level: str = "INFO"
+
+    @model_validator(mode="after")
+    def validate_safe_combinations(self):
+        if self.mail_provider == "mailpit" and self.enable_real_sending:
+            raise ValueError("Mailpit cannot perform real sending")
+        if self.app_env == "production" and self.mail_provider == "mailpit":
+            raise ValueError("Mailpit is not allowed in production")
+        if self.data_mode == "online" and not self.online_connectors_enabled:
+            raise ValueError("Online data mode requires ONLINE_CONNECTORS_ENABLED=true")
+        if self.enable_real_sending:
+            if self.mail_provider != "smtp":
+                raise ValueError("Real sending requires the SMTP provider")
+            if self.mail_from_address.endswith(".invalid"):
+                raise ValueError("Real sending requires a real sender address")
+            if self.secret_key == "development-only-change-me":
+                raise ValueError("Real sending requires a non-development secret key")
+        return self
 
 
 @lru_cache

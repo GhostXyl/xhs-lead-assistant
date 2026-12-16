@@ -11,13 +11,13 @@ migrate:
 	cd backend && uv run alembic upgrade head
 
 seed-demo:
-	uv run --python 3.12 scripts/seed_demo.py
+	cd backend && uv run python ../scripts/seed_demo.py
 
 dev:
 	bash scripts/dev.sh
 
 demo:
-	uv run --python 3.12 scripts/demo_flow.py
+	cd backend && uv run python ../scripts/demo_flow.py
 
 test:
 	cd backend && uv run --extra dev pytest

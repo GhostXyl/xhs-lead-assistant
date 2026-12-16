@@ -131,6 +131,15 @@ def update_mapping(db: Session, batch: ImportBatch, mapping: dict, version: int)
     return batch
 
 
+def map_payload(payload: dict, mapping: dict) -> dict:
+    mapped = {}
+    for source_column, target in mapping.items():
+        value = payload.get(source_column)
+        if target not in mapped or mapped[target] in (None, ""):
+            mapped[target] = value
+    return mapped
+
+
 def execute_import(batch_id: UUID | str, session_factory: sessionmaker = SessionLocal) -> dict:
     session = session_factory()
     try:
@@ -192,7 +201,7 @@ def execute_import(batch_id: UUID | str, session_factory: sessionmaker = Session
             session.add(evidence)
             session.flush()
             counts["created"] += 1
-            mapped = {target: payload.get(source_column) for source_column, target in batch.mapping.items()}
+            mapped = map_payload(payload, batch.mapping)
             if not mapped.get("legal_name"):
                 counts["invalid"] += 1
                 errors.append({"code": "LEGAL_NAME_MISSING", "location": item.location})

@@ -1,8 +1,10 @@
 from .audit import AuditLog
 from .auth import LoginAttempt, Organization, SessionToken, User
 from .base import Base, CreatedAt, UUIDPrimaryKey, utc_now
+from .companies import Company, CompanyAlias, CompanyFact, CompanyIdentifier, DuplicateCandidate
 from .imports import EvidenceItem, ImportBatch, RawRecord
 from .jobs import BackgroundJob, OutboxEvent
+from .leads import ICPRule, Lead, LeadStateHistory, ScoreResult
 from .sources import DataSource
 
 __all__ = [
@@ -14,6 +16,15 @@ __all__ = [
     "ImportBatch",
     "RawRecord",
     "BackgroundJob",
+    "Company",
+    "CompanyAlias",
+    "CompanyFact",
+    "CompanyIdentifier",
+    "DuplicateCandidate",
+    "ICPRule",
+    "Lead",
+    "LeadStateHistory",
+    "ScoreResult",
     "OutboxEvent",
     "LoginAttempt",
     "Organization",

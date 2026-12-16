@@ -23,6 +23,16 @@ def execute_job(job_id: str, session_factory: sessionmaker = SessionLocal) -> di
         session.commit()
         if job.job_type == "import":
             result = execute_import(job.payload["batch_id"], session_factory=session_factory)
+        elif job.job_type == "score":
+            from ..prospecting.service import score_lead
+
+            score = score_lead(session, UUID(job.payload["lead_id"]), UUID(job.payload["rule_id"]))
+            result = {
+                "id": str(score.id),
+                "total_score": score.total_score,
+                "missing_fields": score.missing_fields,
+                "breakdown": score.breakdown,
+            }
         else:
             raise DomainError(422, "JOB_TYPE_UNSUPPORTED", "不支持的后台任务类型")
         job.status = "completed"

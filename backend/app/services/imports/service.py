@@ -12,6 +12,7 @@ from ...db import SessionLocal
 from ...errors import DomainError
 from ...models import DataSource, EvidenceItem, ImportBatch, RawRecord, User, utc_now
 from ..audit.service import append_audit
+from ..companies.service import resolve_company
 
 ALLOWED_TARGETS = {
     "source_record_id",
@@ -155,6 +156,9 @@ def execute_import(batch_id: UUID | str, session_factory: sessionmaker = Session
             "invalid": 0,
             "pending_merge": 0,
             "missing_identifier": 0,
+            "companies_created": 0,
+            "companies_linked": 0,
+            "candidate_duplicates": 0,
         }
         errors = list(parsed.errors)
         for item in parsed.rows:
@@ -174,24 +178,29 @@ def execute_import(batch_id: UUID | str, session_factory: sessionmaker = Session
             )
             session.add(raw)
             session.flush()
-            session.add(
-                EvidenceItem(
-                    org_id=batch.org_id,
-                    source_id=batch.source_id,
-                    raw_record_id=raw.id,
-                    uri=None,
-                    storage_path=batch.storage_path,
-                    sha256=batch.file_sha256,
-                    media_type=batch.media_type,
-                    excerpt=canonical[:1000],
-                    metadata_safe={"location": item.location, "original_filename": batch.original_filename},
-                )
+            evidence = EvidenceItem(
+                org_id=batch.org_id,
+                source_id=batch.source_id,
+                raw_record_id=raw.id,
+                uri=None,
+                storage_path=batch.storage_path,
+                sha256=batch.file_sha256,
+                media_type=batch.media_type,
+                excerpt=canonical[:1000],
+                metadata_safe={"location": item.location, "original_filename": batch.original_filename},
             )
+            session.add(evidence)
+            session.flush()
             counts["created"] += 1
             mapped = {target: payload.get(source_column) for source_column, target in batch.mapping.items()}
             if not mapped.get("legal_name"):
                 counts["invalid"] += 1
                 errors.append({"code": "LEGAL_NAME_MISSING", "location": item.location})
+            else:
+                resolution = resolve_company(session, mapped, source, raw, evidence, batch.created_by)
+                counts["companies_created"] += int(resolution.created)
+                counts["companies_linked"] += int(not resolution.created)
+                counts["candidate_duplicates"] += resolution.candidates
             if not mapped.get("identifier_value"):
                 counts["missing_identifier"] += 1
         batch.counts = counts

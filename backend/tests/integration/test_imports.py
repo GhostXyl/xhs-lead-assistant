@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 
 from app.config import get_settings
-from app.models import EvidenceItem, ImportBatch, RawRecord
+from app.models import Company, EvidenceItem, ImportBatch, RawRecord
 from app.services.imports.service import execute_import
 from app.workers.jobs import execute_job
 from tests.conftest import TestingSessionLocal, csrf_headers, login
@@ -66,6 +66,7 @@ def test_upload_preview_mapping_and_idempotent_import(client, admin_user, source
     assert stored.counts["created"] == 4
     assert db.scalar(select(func.count(RawRecord.id)).where(RawRecord.batch_id == stored.id)) == 4
     assert db.scalar(select(func.count(EvidenceItem.id)).where(EvidenceItem.source_id == source.id)) == 4
+    assert db.query(Company).count() == 3
 
     execute_import(stored.id, session_factory=TestingSessionLocal)
     db.expire_all()

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import redis
 
-from app.models import BackgroundJob, ImportBatch, OutboxEvent, RawRecord
+from app.models import BackgroundJob, Company, ImportBatch, OutboxEvent, RawRecord
 from app.services.imports.service import create_import_batch
 from app.services.jobs.service import dispatch_outbox_once, enqueue_background_job
 from tests.conftest import DATABASE_URL, IS_SQLITE, TestingSessionLocal
@@ -89,4 +89,5 @@ def test_real_worker_imports_each_file_twice(db, admin_user, source, tmp_path, m
         assert db.query(RawRecord).filter_by(batch_id=batch.id).count() > 0
     assert db.query(BackgroundJob).filter_by(status="completed").count() == 6
     assert db.query(OutboxEvent).filter_by(status="published").count() == 6
+    assert db.query(Company).count() == 7
     redis_client.flushdb()

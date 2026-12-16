@@ -1,0 +1,19 @@
+{
+  "pass_score": 60,
+  "weights": {
+    "target_region": 20,
+    "target_industry": 25,
+    "verified_qualification": 15,
+    "company_size_band": 10,
+    "evidence_recency": 10,
+    "own_inbound_intent": 20
+  },
+  "targets": {
+    "regions": ["北京市", "上海市"],
+    "industries": ["智能制造", "工业软件"]
+  },
+  "rules": {
+    "verified_qualification": {"require_fact_kind": "human_confirmed"},
+    "own_inbound_intent": {"allowed_origins": ["inbound"], "ignore_public_web_inference": true}
+  }
+}

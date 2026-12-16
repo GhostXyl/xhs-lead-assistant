@@ -172,6 +172,26 @@ def change_lead_state(db: Session, lead: Lead, actor: User, action: str, reason:
         lead.qualified_at = utc_now()
     if action == "disqualify":
         lead.disqualification_reason = reason
+        from ...models import OutreachTask
+
+        tasks = db.scalars(
+            select(OutreachTask).where(
+                OutreachTask.lead_id == lead.id,
+                OutreachTask.status.in_(["draft", "pending_review", "approved", "queued"]),
+            )
+        ).all()
+        for task in tasks:
+            task.status = "cancelled"
+            task.last_error = "LEAD_INELIGIBLE"
+            task.version += 1
+            append_audit(
+                db,
+                actor.id,
+                "outreach.cancel",
+                "outreach_task",
+                task.id,
+                after={"reason": "LEAD_INELIGIBLE"},
+            )
     if action == "start_nurturing":
         lead.owner_id = actor.id
     db.add(LeadStateHistory(lead_id=lead.id, from_status=before, to_status=after, actor_id=actor.id, reason=reason))

@@ -9,6 +9,7 @@ import httpx
 import pytest
 import redis
 
+from app.errors import DomainError
 from app.models import (
     AIRun,
     BackgroundJob,
@@ -309,3 +310,68 @@ def test_real_workers_deliver_one_mailpit_message_and_unsubscribe(client, db, ad
     assert db.query(SuppressionEntry).filter_by(active=True).count() == 1
     redis_client.flushdb()
     httpx.delete(f"{mailpit_api}/messages", timeout=10)
+
+
+def test_disqualifying_lead_cancels_unsent_tasks(db, admin_user, outreach_context):
+    from app.services.prospecting.service import change_lead_state
+
+    point = outreach_context["point"]
+    task = OutreachTask(
+        org_id=point.org_id,
+        lead_id=outreach_context["lead"].id,
+        contact_point_id=point.id,
+        created_by=admin_user.id,
+        purpose="requested_followup",
+        template_version="followup_v1",
+        subject="待取消任务",
+        body_text="合成正文",
+        status="queued",
+        approved_by=admin_user.id,
+        approved_at=utc_now(),
+    )
+    task.content_sha256 = compute_content_hash(task.subject, task.body_text, point.id, task.purpose)
+    db.add(task)
+    db.commit()
+
+    change_lead_state(db, outreach_context["lead"], admin_user, "disqualify", "线索不再合格", 1)
+
+    assert task.status == "cancelled"
+
+
+def test_global_daily_limit_blocks_mail_provider(db, admin_user, outreach_context, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "outreach_daily_limit", 0)
+    point = outreach_context["point"]
+    task = OutreachTask(
+        org_id=point.org_id,
+        lead_id=outreach_context["lead"].id,
+        contact_point_id=point.id,
+        created_by=admin_user.id,
+        purpose="requested_followup",
+        template_version="followup_v1",
+        subject="频控测试",
+        body_text="合成正文",
+        status="queued",
+        approved_by=admin_user.id,
+        approved_at=utc_now(),
+    )
+    task.content_sha256 = compute_content_hash(task.subject, task.body_text, point.id, task.purpose)
+    db.add(task)
+    db.flush()
+    db.add(
+        OutreachApproval(
+            task_id=task.id,
+            actor_id=admin_user.id,
+            action="approve",
+            content_sha256=task.content_sha256,
+        )
+    )
+    db.commit()
+    provider = FakeMailProvider()
+
+    with pytest.raises(DomainError) as error:
+        send_task(task.id, session_factory=TestingSessionLocal, mail_provider=provider)
+
+    assert error.value.code == "GLOBAL_RATE_LIMIT"
+    assert not provider.messages

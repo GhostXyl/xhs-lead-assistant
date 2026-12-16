@@ -1,6 +1,6 @@
 import {
   Building2, ClipboardCheck, Database, FileInput, FileSpreadsheet, Gauge, Inbox, ListChecks, LogOut,
-  Menu, Settings, ShieldBan, Sparkles, ScrollText, Users, X,
+  Menu, Settings, ShieldBan, Sparkles, ScrollText, UserRoundCheck, Users, X,
 } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
@@ -18,6 +18,7 @@ const navigation = [
   { to: "/forms", label: "集客表单", icon: FileSpreadsheet },
   { to: "/outreach", label: "触达任务", icon: Inbox },
   { to: "/suppressions", label: "抑制名单", icon: ShieldBan },
+  { to: "/rights-requests", label: "权利请求", icon: UserRoundCheck },
   { to: "/settings", label: "系统设置", icon: Settings },
   { to: "/audit", label: "审计日志", icon: ScrollText },
 ];

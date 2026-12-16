@@ -12,6 +12,7 @@ test("all primary navigation reaches real pages", async ({ page }) => {
     ["集客表单", "集客表单"],
     ["触达任务", "触达任务"],
     ["抑制名单", "抑制名单"],
+    ["权利请求", "权利请求"],
     ["审计日志", "审计日志"],
   ] as const;
   for (const [link, heading] of destinations) {

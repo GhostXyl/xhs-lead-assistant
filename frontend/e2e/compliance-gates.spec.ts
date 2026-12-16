@@ -18,3 +18,15 @@ test("safe provider labels are visible in the workspace", async ({ page }) => {
   await expect(page.getByText("真实外发", { exact: true })).toBeVisible();
   await expect(page.getByText("关闭", { exact: true }).first()).toBeVisible();
 });
+
+
+test("public rights request reaches the masked internal workbench", async ({ page }) => {
+  await page.goto("/rights");
+  await page.getByLabel("联系邮箱").fill(`rights-${Date.now()}@example.invalid`);
+  await page.getByLabel("请求类型").selectOption("deletion");
+  await page.getByRole("button", { name: "提交权利请求" }).click();
+  await expect(page.getByText("权利请求已受理")).toBeVisible();
+  await login(page);
+  await page.getByRole("link", { name: "权利请求", exact: true }).click();
+  await expect(page.getByText("deletion", { exact: true })).toBeVisible();
+});

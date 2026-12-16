@@ -1,7 +1,7 @@
 import { Activity, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, TableRegion } from "../components/ui";
-import { get, post } from "../lib/api";
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, StatusBadge, TableRegion } from "../components/ui";
+import { get, patch as patchRights, post } from "../lib/api";
 import { useResource } from "../lib/hooks";
 import type { Dict } from "../lib/types";
 
@@ -32,4 +32,17 @@ export function AuditPage() {
   if (loading) return <Loading />;
   if (error || !data) return <ErrorState message={error || "无法加载审计日志"} onRetry={reload} />;
   return <><PageHeader eyebrow="Append-only" title="审计日志" description="只追加记录操作者、对象、请求 ID 和前后状态哈希，不提供修改或删除接口。" actions={<input aria-label="按动作筛选" className="field w-auto" placeholder="例如 outreach.approve" value={action} onChange={(e) => setAction(e.target.value)} />} /><Card className="overflow-hidden">{data.items.length ? <TableRegion label="审计日志"><table className="data-table"><thead><tr><th>动作</th><th>对象</th><th>操作者</th><th>请求 ID</th><th>时间</th></tr></thead><tbody>{data.items.map((item) => <tr key={item.id}><td data-label="动作"><Badge>{item.action}</Badge></td><td data-label="对象"><div className="text-sm">{item.object_type}</div><div className="mt-1 break-all font-mono text-[11px] text-black/35">{item.object_id}</div></td><td data-label="操作者"><span className="break-all font-mono text-xs">{item.actor_id || "公开／系统"}</span></td><td data-label="请求 ID"><span className="break-all font-mono text-xs">{item.request_id}</span></td><td data-label="时间">{new Date(item.created_at).toLocaleString("zh-CN")}</td></tr>)}</tbody></table></TableRegion> : <EmptyState title="暂无匹配日志" description="登录、导入、审批和发送等动作会留下记录。" />}</Card></>;
+}
+
+
+export function RightsPage() {
+  const { data, error, loading, reload } = useResource(() => get<{ items: Dict[] }>("/api/v1/rights-requests"), []);
+  if (loading) return <Loading />;
+  if (error || !data) return <ErrorState message={error || "无法加载权利请求"} onRetry={reload} />;
+  const next: Dict = { received: "verifying", verifying: "processing", processing: "completed" };
+  const update = async (item: Dict) => {
+    await patchRights(`/api/v1/rights-requests/${item.id}`, { version: item.version, status: next[item.status], resolution: `人工${next[item.status]}处理记录` });
+    reload();
+  };
+  return <><PageHeader eyebrow="Privacy operations" title="权利请求" description="公开入口只收集最小必要信息；查阅、更正、删除和撤回必须完成身份核验后处理。" /><Card className="overflow-hidden">{data.items.length ? <TableRegion label="权利请求列表"><table className="data-table"><thead><tr><th>联系方式</th><th>类型</th><th>状态</th><th>到期时间</th><th>处理</th></tr></thead><tbody>{data.items.map((item) => <tr key={item.id}><td data-label="联系方式">{item.masked_contact}</td><td data-label="类型"><Badge>{item.request_type}</Badge></td><td data-label="状态"><StatusBadge status={item.status} /></td><td data-label="到期时间">{new Date(item.due_at).toLocaleDateString("zh-CN")}</td><td data-label="处理">{next[item.status] ? <Button size="small" variant="secondary" onClick={() => update(item)}>推进到 {next[item.status]}</Button> : <span className="text-sm text-black/45">流程已结束</span>}</td></tr>)}</tbody></table></TableRegion> : <EmptyState title="暂无权利请求" description="公开入口收到请求后会显示脱敏记录和到期时间。" />}</Card></>;
 }

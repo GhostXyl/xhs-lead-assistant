@@ -12,6 +12,7 @@ from .jobs import router as jobs_router
 from .leads import router as leads_router
 from .outreach import ai_router
 from .outreach import router as outreach_router
+from .rights import router as rights_router
 from .settings import router as settings_router
 from .sources import router as sources_router
 from .suppressions import router as suppressions_router
@@ -32,3 +33,4 @@ router.include_router(jobs_router)
 router.include_router(audit_router)
 router.include_router(dashboard_router)
 router.include_router(settings_router)
+router.include_router(rights_router)

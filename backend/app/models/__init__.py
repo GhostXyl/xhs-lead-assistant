@@ -15,6 +15,7 @@ from .inbound import (
 from .jobs import BackgroundJob, OutboxEvent
 from .leads import ICPRule, Lead, LeadStateHistory, ScoreResult
 from .outreach import AIRun, OutreachApproval, OutreachTask, SendAttempt, SuppressionEntry, UnsubscribeToken
+from .rights import RightsRequest
 from .sources import DataSource
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "EvidenceItem",
     "ImportBatch",
     "RawRecord",
+    "RightsRequest",
     "BackgroundJob",
     "Company",
     "CompanyAlias",

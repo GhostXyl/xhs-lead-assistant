@@ -40,7 +40,19 @@ jobs:
       - name: Validate empty database migration
         run: cd backend && uv run alembic upgrade head
       - name: Run backend tests
-        run: cd backend && uv run --extra dev pytest
+        run: |
+          set -o pipefail
+          mkdir -p var
+          cd backend && uv run --extra dev pytest --tb=short | tee ../var/pytest.log
+      - name: Publish failed test diagnostics
+        if: failure()
+        run: |
+          {
+            echo "### Backend test failure"
+            echo '```text'
+            tail -n 200 var/pytest.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Run static checks
         run: cd backend && uv run --extra dev ruff check app tests migrations
       - name: Build frontend

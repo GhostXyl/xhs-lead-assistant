@@ -1,7 +1,7 @@
 import time
 
-from ...config import get_settings
-from ...services.jobs.service import dispatch_outbox_once
+from ..config import get_settings
+from ..services.jobs.service import dispatch_outbox_once
 
 
 def main() -> None:

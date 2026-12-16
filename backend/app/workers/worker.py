@@ -4,7 +4,7 @@ import os
 import redis
 from rq import Worker
 
-from ...config import get_settings
+from ..config import get_settings
 from .queues import queue_names
 
 

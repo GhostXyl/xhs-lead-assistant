@@ -1,4 +1,4 @@
-from ...config import get_settings
+from ..config import get_settings
 
 LOGICAL_QUEUES = ("imports", "enrichment", "ai", "outreach", "maintenance")
 

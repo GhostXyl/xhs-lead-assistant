@@ -99,7 +99,10 @@ def find_fuzzy_candidates(db, company: Company) -> int:
             .order_by(similarity.desc())
             .limit(100)
         )
-        candidates = [(item, score) for item, score in db.execute(statement).all()]
+        candidates = [
+            (item, SequenceMatcher(None, company.normalized_name, item.normalized_name).ratio())
+            for item, _database_score in db.execute(statement).all()
+        ]
     else:
         companies = db.scalars(
             select(Company).where(

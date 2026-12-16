@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .api.public import router as public_router
+from .api.public_outreach import router as public_outreach_router
 from .api.v1.router import router as api_router
 from .config import get_settings
 from .db import get_db
@@ -30,6 +31,7 @@ app = FastAPI(
 )
 app.include_router(api_router)
 app.include_router(public_router)
+app.include_router(public_outreach_router)
 
 
 @app.middleware("http")

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, UniqueConstraint, Uuid
+from sqlalchemy import JSON, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,5 +63,5 @@ class ScoreResult(UUIDPrimaryKey, Base):
     breakdown: Mapped[list] = mapped_column(JSONVariant)
     missing_fields: Mapped[list] = mapped_column(JSONVariant)
     evidence_ids: Mapped[list] = mapped_column(JSONVariant)
-    ai_run_id: Mapped[UUID | None] = mapped_column(Uuid)
+    ai_run_id: Mapped[UUID | None] = mapped_column(ForeignKey("ai_runs.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

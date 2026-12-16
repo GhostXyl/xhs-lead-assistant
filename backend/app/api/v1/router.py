@@ -9,7 +9,10 @@ from .icp_rules import router as icp_rules_router
 from .imports import router as imports_router
 from .jobs import router as jobs_router
 from .leads import router as leads_router
+from .outreach import ai_router
+from .outreach import router as outreach_router
 from .sources import router as sources_router
+from .suppressions import router as suppressions_router
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(auth_router)
@@ -20,5 +23,8 @@ router.include_router(contacts_router)
 router.include_router(forms_router)
 router.include_router(leads_router)
 router.include_router(icp_rules_router)
+router.include_router(outreach_router)
+router.include_router(ai_router)
+router.include_router(suppressions_router)
 router.include_router(jobs_router)
 router.include_router(audit_router)

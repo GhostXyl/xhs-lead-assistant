@@ -8,7 +8,7 @@ from ...models import BackgroundJob, utc_now
 from ..imports.service import execute_import
 
 
-def execute_job(job_id: str, session_factory: sessionmaker = SessionLocal) -> dict:
+def execute_job(job_id: str, session_factory: sessionmaker = SessionLocal, mail_provider=None) -> dict:
     session = session_factory()
     job = None
     try:
@@ -33,6 +33,14 @@ def execute_job(job_id: str, session_factory: sessionmaker = SessionLocal) -> di
                 "missing_fields": score.missing_fields,
                 "breakdown": score.breakdown,
             }
+        elif job.job_type == "draft":
+            from ..outreach.service import generate_draft
+
+            result = generate_draft(job.payload["task_id"], session_factory=session_factory)
+        elif job.job_type == "send":
+            from ..outreach.service import send_task
+
+            result = send_task(job.payload["task_id"], session_factory=session_factory, mail_provider=mail_provider)
         else:
             raise DomainError(422, "JOB_TYPE_UNSUPPORTED", "不支持的后台任务类型")
         job.status = "completed"

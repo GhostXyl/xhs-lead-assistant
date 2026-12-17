@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from ...config import get_settings
 from ...models import (
@@ -30,8 +30,10 @@ def cleanup_expired_records(db) -> dict:
     now = utc_now()
     expired_processing = db.scalars(
         select(ProcessingRecord).where(
-            (ProcessingRecord.expires_at.is_not(None) & ProcessingRecord.expires_at <= now)
-            | ProcessingRecord.withdrawn_at.is_not(None)
+            or_(
+                and_(ProcessingRecord.expires_at.is_not(None), ProcessingRecord.expires_at <= now),
+                ProcessingRecord.withdrawn_at.is_not(None),
+            )
         )
     ).all()
     for record in expired_processing:

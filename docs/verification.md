@@ -37,6 +37,15 @@
 - 后续文档提交只更新本验收记录；最终合并以远程 `main` 提交核对为准。
 
 
+## 代码审查修复验收
+
+- 修复分支最终代码提交：`fb6fa11`；[CI 50001798891](https://github.com/GhostXyl/xhs-lead-assistant/actions/runs/50001798891) 状态 **success**，运行 SHA 与提交一致。
+- 本机 Windows 使用 SQLite 隔离测试：**98 passed、8 skipped**；Ruff、前端构建、秘密扫描通过，npm audit 为 **0 漏洞**。跳过项为 PostgreSQL／Linux worker 专有验收。
+- Linux CI 的空 PostgreSQL 升级、带旧权利请求与原始记录关联的数据升级／回退、后端测试、Ruff、前端构建和依赖检查全部成功。
+- 真实 RQ worker、Mailpit、发送／退订并发、Playwright 完整闭环与角色页面、375px 检查均成功。
+- `make verify` 完整执行成功，覆盖迁移、测试、E2E、容量、备份及独立数据库恢复；容量报告 artifact ID 为 `17091093147`。
+- 最后只读复查未发现 Critical／Important 问题；指出的迁移数据与不同处理目的测试缺口已补充，并包含在上述成功运行中。
+
 ## 可选能力
 
 - Ollama：适配器已实现，真实模型质量未验证；未自动下载模型。

@@ -170,6 +170,7 @@ def resolve_company(
     else:
         company = None
     created = False
+    identifier_conflict = False
     if not company:
         company = db.scalar(
             select(Company).where(
@@ -179,6 +180,18 @@ def resolve_company(
                 Company.status == "active",
             )
         )
+        if company and identifier:
+            conflict = db.scalar(
+                select(CompanyIdentifier).where(
+                    CompanyIdentifier.company_id == company.id,
+                    CompanyIdentifier.scheme == identifier[0],
+                    CompanyIdentifier.value_normalized != identifier[1],
+                    CompanyIdentifier.verification_status != "invalid",
+                )
+            )
+            if conflict:
+                company = None
+                identifier_conflict = True
     if not company:
         company = Company(
             org_id=source.org_id,
@@ -225,6 +238,11 @@ def resolve_company(
         )
     append_source_facts(db, company, values, evidence, actor_id)
     candidates = find_fuzzy_candidates(db, company) if created else 0
+    if identifier_conflict:
+        for candidate in db.scalars(
+            select(DuplicateCandidate).where(DuplicateCandidate.company_id == company.id)
+        ).all():
+            candidate.reason = "identifier_conflict"
     db.flush()
     return ResolutionResult(company, created, candidates)
 

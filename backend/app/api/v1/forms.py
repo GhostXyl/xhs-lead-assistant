@@ -86,12 +86,14 @@ def submissions(form_id: str, db: Session = Depends(get_db), actor: User = Depen
         select(FormSubmission).where(FormSubmission.form_id == form.id).order_by(FormSubmission.created_at.desc())
     ).all()
     items = []
+    field_types = {field["name"]: field["type"] for field in form.fields}
     for record in records:
         values = {}
         for key, value in record.payload.get("values", {}).items():
-            if key == "email" and value:
+            kind = field_types.get(key, key)
+            if kind == "email" and value:
                 values[key] = mask_contact_value("email", value)
-            elif key == "phone" and value:
+            elif kind == "phone" and value:
                 values[key] = "***"
             else:
                 values[key] = value

@@ -101,10 +101,22 @@ def preview_import(batch: ImportBatch) -> dict:
     for row in parsed.rows[:5]:
         values = {}
         for key, value in row.values.items():
-            if "email" in key.lower() and value:
+            mapped_target = batch.mapping.get(key, "")
+            lowered = key.lower()
+            is_email = (
+                mapped_target == "contact_email"
+                or any(label in lowered for label in ("email", "mail"))
+                or "邮箱" in key
+            )
+            is_phone = (
+                mapped_target == "contact_phone"
+                or any(label in lowered for label in ("phone", "mobile"))
+                or any(label in key for label in ("电话", "手机号"))
+            )
+            if is_email and value:
                 local, separator, domain = str(value).partition("@")
                 values[key] = f"{local[:1]}***@{domain}" if separator else "***"
-            elif any(label in key.lower() for label in ("phone", "mobile")) and value:
+            elif is_phone and value:
                 values[key] = "***"
             else:
                 values[key] = value

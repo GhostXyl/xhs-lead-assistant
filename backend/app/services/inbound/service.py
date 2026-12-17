@@ -4,6 +4,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from ...config import get_settings
@@ -38,13 +39,18 @@ from ..prospecting.service import create_candidate_lead
 def check_public_rate_limit(db: Session, slug: str, ip_address: str) -> None:
     window = utc_now().replace(minute=0, second=0, microsecond=0)
     key = safe_identifier_hash(f"form:{slug}:{ip_address}:{window.isoformat()}")
-    record = db.scalar(select(PublicRateLimit).where(PublicRateLimit.key_hash == key))
-    if not record:
-        record = PublicRateLimit(key_hash=key, window_start=window, count=0)
-        db.add(record)
-        db.flush()
-    record.count += 1
-    if record.count > get_settings().public_form_rate_limit:
+    insert = postgresql.insert if db.bind.dialect.name == "postgresql" else sqlite.insert
+    statement = (
+        insert(PublicRateLimit)
+        .values(key_hash=key, window_start=window, count=1)
+        .on_conflict_do_update(
+            index_elements=["key_hash"],
+            set_={"count": PublicRateLimit.count + 1},
+        )
+        .returning(PublicRateLimit.count)
+    )
+    count = db.execute(statement).scalar_one()
+    if count > get_settings().public_form_rate_limit:
         raise DomainError(429, "RATE_LIMITED", "提交过于频繁，请稍后重试")
 
 
@@ -97,13 +103,27 @@ def validate_submission_values(form: FormDefinition, values: dict) -> dict:
     for field in form.fields:
         name = field["name"]
         value = values.get(name)
-        if field.get("required") and value in (None, "", []):
+        if field.get("required") and (value in (None, "", []) or (field["type"] == "checkbox" and value is not True)):
             raise DomainError(422, "VALIDATION_ERROR", "必填字段不完整")
         if value in (None, ""):
             cleaned[name] = value
             continue
+        if field["type"] == "checkbox":
+            if not isinstance(value, bool):
+                raise DomainError(422, "VALIDATION_ERROR", "勾选字段必须是布尔值")
+            cleaned[name] = value
+            continue
+        if field["type"] == "multiselect":
+            if not isinstance(value, list) or any(
+                not isinstance(item, str) or item not in field.get("options", []) for item in value
+            ):
+                raise DomainError(422, "VALIDATION_ERROR", "多选字段包含无效选项")
+            cleaned[name] = value
+            continue
         if not isinstance(value, str) or len(value) > 4000:
             raise DomainError(422, "VALIDATION_ERROR", "字段内容或长度无效")
+        if field["type"] == "select" and value not in field.get("options", []):
+            raise DomainError(422, "VALIDATION_ERROR", "单选字段包含无效选项")
         if field["type"] == "email":
             try:
                 value = normalize_email(value)
@@ -137,7 +157,8 @@ def submit_form(
     if not consent.get("requested_followup") and not consent.get("marketing_updates"):
         raise DomainError(422, "VALIDATION_ERROR", "请选择需要的后续处理目的")
     cleaned = validate_submission_values(form, values)
-    if not cleaned.get("email"):
+    email_field = next((field["name"] for field in form.fields if field["type"] == "email"), None)
+    if not email_field or not cleaned.get(email_field):
         raise DomainError(422, "VALIDATION_ERROR", "公开表单必须包含邮箱字段")
     check_public_rate_limit(db, form.slug, ip_address)
     source = db.get(DataSource, form.source_id)
@@ -163,7 +184,7 @@ def submit_form(
         evidence,
         actor.id,
     )
-    normalized_email = cleaned["email"]
+    normalized_email = cleaned[email_field]
     value_hash = contact_value_hash("email", normalized_email)
     point = db.scalar(
         select(ContactPoint).where(

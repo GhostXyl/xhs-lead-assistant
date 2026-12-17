@@ -74,10 +74,10 @@ make e2e         # 对已启动的本地应用运行全部 Playwright 用例
 make verify      # 迁移、测试、构建、真实 worker、E2E、容量、备份和恢复
 make capacity    # 独立容量库：5 万企业／20 万原始记录／10 万线索／20 万互动
 make backup
-RESTORE_CONFIRM=RESTORE_AI_SALES_DEMO RESTORE_DATABASE=ai_sales_restore_test make restore
+RESTORE_CONFIRM=RESTORE_AI_SALES_DEMO RESTORE_DATABASE=ai_sales_restore_test make restore BACKUP_DIR="var/backups/<时间>"
 ```
 
-`make restore` 需要把备份目录传给 `scripts/restore.sh`，实际用法见 `docs/operations.md`。`make reset-demo` 还需要显式 `RESET_CONFIRM=DELETE_DEMO_DATA`。
+`make restore` 通过 `BACKUP_DIR` 传递备份目录，实际恢复约束见 `docs/operations.md`。`make reset-demo` 还需要显式 `RESET_CONFIRM=DELETE_DEMO_DATA`。
 
 详细契约与文档：
 

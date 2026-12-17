@@ -142,3 +142,28 @@ def test_human_fact_confirmation_creates_version(client, db, source, admin_user)
     assert original.fact_kind == "source_observed"
     db.refresh(result.company)
     assert result.company.version == 2
+
+
+def test_same_name_with_conflicting_identifier_stays_independent(db, source, admin_user):
+    first = resolve(
+        db,
+        source,
+        admin_user,
+        legal_name="同名冲突企业",
+        country_code="CN",
+        identifier_scheme="CN_USCC",
+        identifier_value="IDENTIFIER-A",
+    )
+    second = resolve(
+        db,
+        source,
+        admin_user,
+        legal_name="同名冲突企业",
+        country_code="CN",
+        identifier_scheme="CN_USCC",
+        identifier_value="IDENTIFIER-B",
+    )
+
+    assert first.company.id != second.company.id
+    candidate = db.scalar(select(DuplicateCandidate).where(DuplicateCandidate.company_id == second.company.id))
+    assert candidate.reason == "identifier_conflict"

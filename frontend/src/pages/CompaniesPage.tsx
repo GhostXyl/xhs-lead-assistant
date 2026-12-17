@@ -1,15 +1,17 @@
 import { GitMerge, Plus, Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useOutletContext, useParams } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Loading, Modal, PageHeader, StatusBadge, TableRegion } from "../components/ui";
 import { get, idempotency, post } from "../lib/api";
 import { useResource } from "../lib/hooks";
-import type { Company, Dict, Source } from "../lib/types";
+import type { Company, Dict, Source, User } from "../lib/types";
 
 export function CompaniesPage() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
-  const { data, error, loading, reload } = useResource(() => Promise.all([get<{ items: Company[] }>(`/api/v1/companies?search=${encodeURIComponent(query)}`), get<{ items: Source[] }>("/api/v1/sources")]).then(([companies, sources]) => ({ companies: companies.items, sources: sources.items })), [query]);
+  const { role } = useOutletContext<User>();
+  const canCreate = ["admin", "operator"].includes(role);
+  const { data, error, loading, reload } = useResource(() => Promise.all([get<{ items: Company[] }>(`/api/v1/companies?search=${encodeURIComponent(query)}`), canCreate ? get<{ items: Source[] }>("/api/v1/sources") : Promise.resolve({ items: [] })]).then(([companies, sources]) => ({ companies: companies.items, sources: sources.items })), [query, canCreate]);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [values, setValues] = useState({ legal_name: "", region: "", industry: "", qualification: "", website: "" });
@@ -20,7 +22,7 @@ export function CompaniesPage() {
   };
   if (loading) return <Loading />;
   if (error || !data) return <ErrorState message={error || "无法加载企业"} onRetry={reload} />;
-  return <><PageHeader eyebrow="Customer pool" title="统一企业池" description="标准字段与原始事实分层保存。相似名称只产生候选，不会自动合并。" actions={<Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />手工创建</Button>} />
+  return <><PageHeader eyebrow="Customer pool" title="统一企业池" description="标准字段与原始事实分层保存。相似名称只产生候选，不会自动合并。" actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />手工创建</Button> : undefined} />
     <form className="mb-5 flex max-w-xl gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search); }}><label htmlFor="company-search" className="sr-only">搜索企业</label><input id="company-search" className="field" placeholder="搜索标准化企业名称" value={search} onChange={(e) => setSearch(e.target.value)} /><Button variant="secondary" type="submit"><Search className="h-4 w-4" />搜索</Button></form>
     {message && <div role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{message}</div>}
     <Card className="overflow-hidden">{data.companies.length ? <TableRegion label="企业列表"><table className="data-table"><thead><tr><th>企业</th><th>国家／地区</th><th>网站</th><th>版本</th><th>操作</th></tr></thead><tbody>{data.companies.map((company) => <tr key={company.id}><td data-label="企业"><Link className="font-semibold text-pine hover:underline" to={`/companies/${company.id}`}>{company.legal_name}</Link><div className="mt-1 text-xs text-black/40">{company.normalized_name}</div></td><td data-label="国家／地区">{company.country_code} · {company.region || "地区缺失"}</td><td data-label="网站"><span className="break-all text-sm">{company.website || "—"}</span></td><td data-label="版本">v{company.version}</td><td data-label="操作"><Link className="inline-flex min-h-11 items-center text-sm font-semibold text-pine" to={`/companies/${company.id}`}>查看证据</Link></td></tr>)}</tbody></table></TableRegion> : <EmptyState title="没有匹配的企业" description="调整搜索，或从导入中心上传企业文件。" />}</Card>
@@ -29,6 +31,9 @@ export function CompaniesPage() {
 }
 
 export function CompanyDetailPage() {
+  const { role } = useOutletContext<User>();
+  const canMerge = ["admin", "operator"].includes(role);
+  const canCreateLead = ["admin", "operator", "sales"].includes(role);
   const { id = "" } = useParams();
   const { data, error, loading, reload } = useResource(() => Promise.all([get<Company>(`/api/v1/companies/${id}`), get<{ items: Dict[] }>(`/api/v1/companies/${id}/evidence`), get<{ items: Dict[] }>(`/api/v1/companies/${id}/duplicates`).catch(() => ({ items: [] }))]).then(([company, evidence, duplicates]) => ({ company, evidence: evidence.items, duplicates: duplicates.items })), [id]);
   const [message, setMessage] = useState("");
@@ -38,7 +43,7 @@ export function CompanyDetailPage() {
   if (loading) return <Loading />;
   if (error || !data) return <ErrorState message={error || "无法加载企业详情"} onRetry={reload} />;
   const { company } = data;
-  return <><PageHeader eyebrow={`${company.country_code} · ${company.region || "地区待补充"}`} title={company.legal_name} description={`标准化名称：${company.normalized_name} · 对象版本 v${company.version}`} actions={<><Button variant="secondary" onClick={() => setMergeOpen(true)}><GitMerge className="h-4 w-4" />人工合并</Button><Button onClick={() => action(() => post(`/api/v1/companies/${company.id}/leads`, { origin: "prospecting" }, idempotency()))}><Plus className="h-4 w-4" />创建候选线索</Button></>} />
+  return <><PageHeader eyebrow={`${company.country_code} · ${company.region || "地区待补充"}`} title={company.legal_name} description={`标准化名称：${company.normalized_name} · 对象版本 v${company.version}`} actions={<>{canMerge && <Button variant="secondary" onClick={() => setMergeOpen(true)}><GitMerge className="h-4 w-4" />人工合并</Button>}{canCreateLead && <Button onClick={() => action(() => post(`/api/v1/companies/${company.id}/leads`, { origin: "prospecting" }, idempotency()))}><Plus className="h-4 w-4" />创建候选线索</Button>}</>} />
     {message && <div role="status" className="mb-4 rounded-xl bg-mint p-3 text-sm text-pine">{message}</div>}
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,.7fr)]"><div className="space-y-5"><Card className="p-5 sm:p-6"><h2 className="mb-4 text-lg font-bold">字段级事实</h2>{company.facts?.length ? <div className="space-y-3">{company.facts.map((fact) => <div key={fact.id} className="rounded-xl border border-black/6 p-4"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{fact.field_name}</span><Badge tone={fact.fact_kind === "human_confirmed" ? "green" : "neutral"}>{fact.fact_kind}</Badge></div><div className="preserve mt-2 text-sm text-black/65">{typeof fact.value_json === "string" ? fact.value_json : JSON.stringify(fact.value_json)}</div><div className="mt-3 flex items-center justify-between gap-3"><span className="text-xs text-black/40">证据 {fact.evidence_id || "—"}</span>{fact.fact_kind === "source_observed" && <Button size="small" variant="secondary" onClick={() => action(() => post(`/api/v1/companies/${company.id}/facts/${fact.id}/confirm`, { version: company.version, value_json: fact.value_json }))}>人工确认</Button>}</div></div>)}</div> : <EmptyState title="暂无事实" description="导入或人工创建后会保留来源观察。" />}</Card>
       <Card className="p-5 sm:p-6"><h2 className="mb-4 text-lg font-bold">关联线索</h2>{company.leads?.length ? <div className="space-y-2">{company.leads.map((lead) => <Link to="/leads" key={lead.id} className="flex items-center justify-between rounded-xl border border-black/5 px-4 py-3"><span className="text-sm">{lead.origin}</span><StatusBadge status={lead.status} /></Link>)}</div> : <EmptyState title="暂无线索" description="创建候选后仍需人工确认合格。" />}</Card></div>

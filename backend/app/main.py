@@ -18,6 +18,7 @@ from .api.v1.router import router as api_router
 from .config import get_settings
 from .db import get_db
 from .errors import DomainError, request_id_context
+from .middleware import PublicBodyLimitMiddleware
 from .models import utc_now
 
 settings = get_settings()
@@ -30,6 +31,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None if is_production else "/openapi.json",
 )
+app.add_middleware(PublicBodyLimitMiddleware, limit=settings.public_body_max_bytes)
 app.include_router(api_router)
 app.include_router(public_router)
 app.include_router(public_outreach_router)

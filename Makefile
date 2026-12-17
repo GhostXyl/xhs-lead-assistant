@@ -33,7 +33,8 @@ backup:
 	bash scripts/backup.sh
 
 restore:
-	bash scripts/restore.sh
+	@test -n "$(BACKUP_DIR)" || { echo "Usage: make restore BACKUP_DIR=var/backups/<timestamp>"; exit 2; }
+	bash scripts/restore.sh "$(BACKUP_DIR)"
 
 reset-demo:
 	bash scripts/reset_demo.sh

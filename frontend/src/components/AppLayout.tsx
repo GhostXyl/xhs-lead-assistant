@@ -65,7 +65,7 @@ export function AppLayout({ user, onLogout }: { user: User; onLogout: () => void
           <Button variant="ghost" size="small" onClick={logout} aria-label="退出登录"><LogOut className="h-4 w-4" /><span className="hidden sm:inline">退出</span></Button>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[1500px] min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><Outlet /></main>
+      <main className="mx-auto w-full max-w-[1500px] min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><Outlet context={user} /></main>
     </div>
     <dialog ref={drawer} id="mobile-navigation" className="drawer-dialog" aria-label="移动端导航" onClose={closeDrawer}
       onClick={(event) => { if (event.target === drawer.current) closeDrawer(); }}>

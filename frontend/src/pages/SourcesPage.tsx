@@ -14,6 +14,7 @@ export function SourcesPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<Source | null>(null);
+  const [confirmSource, setConfirmSource] = useState<Source | null>(null);
   const create = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setMessage("");
     try {
@@ -40,7 +41,7 @@ export function SourcesPage() {
       <td data-label="模式与用途"><Badge>{source.mode}</Badge><div className="mt-1 text-xs text-black/45">{source.allowed_use}</div></td>
       <td data-label="许可"><span className="text-sm">{source.commercial_use}</span><div className="mt-1 text-xs text-black/45">保留 {source.retention_days || "待确认"} 天</div></td>
       <td data-label="个人信息">{source.personal_data}</td><td data-label="状态"><Badge tone={source.enabled ? "green" : "neutral"}>{source.enabled ? "已启用" : "已停用"}</Badge></td>
-      <td data-label="操作"><div className="flex flex-wrap gap-2"><Button size="small" variant="secondary" onClick={() => setReview(source)}>复核</Button><Button size="small" variant={source.enabled ? "danger" : "primary"} disabled={busy} onClick={() => toggle(source)}>{source.enabled ? "禁用" : "启用"}</Button></div></td>
+      <td data-label="操作"><div className="flex flex-wrap gap-2"><Button size="small" variant="secondary" onClick={() => setReview(source)}>复核</Button><Button size="small" variant={source.enabled ? "danger" : "primary"} disabled={busy} onClick={() => source.enabled ? setConfirmSource(source) : toggle(source)}>{source.enabled ? "禁用" : "启用"}</Button></div></td>
     </tr>)}</tbody></table></TableRegion> : <EmptyState title="尚未登记来源" description="先登记合成或文件来源，再上传用户主动取得的文件。" action={<Button onClick={() => setOpen(true)}><Database className="h-4 w-4" />登记来源</Button>} />}</Card>
     <Modal open={open} onClose={() => setOpen(false)} title="登记数据来源" description="来源创建后默认停用，启用时再次执行准入检查。"><form className="grid gap-4 sm:grid-cols-2" onSubmit={create}>
       <Field label="来源名称" htmlFor="source-name"><input id="source-name" className="field" value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} required /></Field>
@@ -54,5 +55,6 @@ export function SourcesPage() {
       <div className="flex justify-end gap-2 sm:col-span-2"><Button variant="secondary" onClick={() => setOpen(false)}>取消</Button><Button type="submit" loading={busy}>保存来源</Button></div>
     </form></Modal>
     <Modal open={!!review} onClose={() => setReview(null)} title="条款复核" description={review?.name}><div className="space-y-4"><Field label="条款 URL" htmlFor="review-terms"><input id="review-terms" className="field" value={review?.terms_url || ""} onChange={(e) => review && setReview({ ...review, terms_url: e.target.value })} placeholder="https://..." /></Field><p className="text-sm leading-6 text-black/55">保存会记录复核人和复核时间，并将来源保持停用。完成复核后可重新启用。</p><div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setReview(null)}>取消</Button><Button loading={busy} onClick={markReviewed}>记录复核</Button></div></div></Modal>
+    <Modal open={!!confirmSource} onClose={() => setConfirmSource(null)} title={`禁用「${confirmSource?.name || ""}」`} description="禁用后，新上传和同步会立即停止。已有原始记录按来源保留策略处理。"><div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setConfirmSource(null)}>保持启用</Button><Button variant="danger" onClick={async () => { if (confirmSource) { await toggle(confirmSource); setConfirmSource(null); } }}>确认禁用</Button></div></Modal>
   </>;
 }

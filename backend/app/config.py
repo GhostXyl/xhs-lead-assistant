@@ -60,6 +60,13 @@ class Settings(BaseSettings):
             raise ValueError("Mailpit cannot perform real sending")
         if self.app_env == "production" and self.mail_provider == "mailpit":
             raise ValueError("Mailpit is not allowed in production")
+        if self.app_env == "production":
+            if self.secret_key == "development-only-change-me" or len(self.secret_key) < 32:
+                raise ValueError("Production requires a non-default secret key with at least 32 characters")
+            if not self.session_cookie_secure:
+                raise ValueError("Production requires SESSION_COOKIE_SECURE=true")
+            if not self.app_base_url.startswith("https://"):
+                raise ValueError("Production requires an HTTPS base URL")
         if self.data_mode == "online" and not self.online_connectors_enabled:
             raise ValueError("Online data mode requires ONLINE_CONNECTORS_ENABLED=true")
         if self.enable_real_sending:

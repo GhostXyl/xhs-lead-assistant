@@ -81,7 +81,7 @@ def review_eligibility(
         raise DomainError(422, "VALIDATION_ERROR", "触达资格无效")
     if point.outreach_eligibility == "blocked_permanently" and payload.eligibility != "blocked_permanently":
         raise DomainError(409, "SUPPRESSED", "永久阻断的联系点不能通过人工复核复活")
-    if payload.expires_at <= utc_now():
+    if payload.expires_at.tzinfo is None or payload.expires_at <= utc_now():
         raise DomainError(422, "VALIDATION_ERROR", "复核有效期必须晚于当前时间")
     point.outreach_eligibility = payload.eligibility
     point.version += 1

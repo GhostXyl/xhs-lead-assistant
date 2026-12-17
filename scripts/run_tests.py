@@ -15,8 +15,7 @@ if not url.startswith("sqlite") and "test" not in make_url(url).database:
     raise SystemExit("Tests require a dedicated test database")
 if not url.startswith("sqlite"):
     test_url = make_url(url)
-    admin_url = test_url.set(database="postgres")
-    admin_url = str(admin_url).replace("postgresql+psycopg://", "postgresql://")
+    admin_url = test_url.set(database="postgres").render_as_string(hide_password=False).replace("postgresql+psycopg://", "postgresql://")
     with psycopg.connect(admin_url, autocommit=True) as connection:
         exists = connection.execute("SELECT 1 FROM pg_database WHERE datname=%s", (test_url.database,)).fetchone()
         if not exists:

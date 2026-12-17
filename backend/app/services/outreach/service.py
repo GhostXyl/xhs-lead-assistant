@@ -356,6 +356,7 @@ def suppress_contact_point(db: Session, point: ContactPoint, reason: str, actor_
         "suppression_entry",
         suppression.id,
         after={"active": True, "reason": reason},
+        org_id=point.org_id,
     )
     return suppression
 

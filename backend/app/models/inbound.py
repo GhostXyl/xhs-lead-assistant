@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -59,7 +59,16 @@ class ProcessingRecord(UUIDPrimaryKey, Base):
 
 class FormDefinition(UUIDPrimaryKey, Base):
     __tablename__ = "forms"
-    __table_args__ = (UniqueConstraint("org_id", "slug", "version", name="uq_form_org_slug_version"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "slug", "version", name="uq_form_org_slug_version"),
+        Index(
+            "uq_published_form_slug",
+            "slug",
+            unique=True,
+            postgresql_where=text("status = 'published'"),
+            sqlite_where=text("status = 'published'"),
+        ),
+    )
 
     org_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="RESTRICT"), index=True)
     source_id: Mapped[UUID] = mapped_column(ForeignKey("data_sources.id", ondelete="RESTRICT"))

@@ -27,7 +27,17 @@ def validate_form_definition(fields: list, notice_text: str, settings: dict) -> 
         raise DomainError(422, "VALIDATION_ERROR", "必须配置提交成功提示")
 
 
+def require_source_org(db, source_id, org_id):
+    from ...models import DataSource
+
+    source = db.get(DataSource, source_id)
+    if not source or source.org_id != org_id:
+        raise DomainError(404, "NOT_FOUND", "来源不存在")
+    return source
+
+
 def create_form(db, actor: User, values: dict) -> FormDefinition:
+    require_source_org(db, values["source_id"], actor.org_id)
     validate_form_definition(values["fields"], values["notice_text"], values["settings"])
     version = (
         db.scalar(
@@ -47,6 +57,16 @@ def create_form(db, actor: User, values: dict) -> FormDefinition:
 def publish_form(db, form: FormDefinition, actor: User) -> FormDefinition:
     if form.status != "draft":
         raise DomainError(409, "INVALID_STATE_TRANSITION", "表单已发布")
+    require_source_org(db, form.source_id, form.org_id)
+    conflicting = db.scalar(
+        select(FormDefinition).where(
+            FormDefinition.slug == form.slug,
+            FormDefinition.status == "published",
+            FormDefinition.id != form.id,
+        )
+    )
+    if conflicting:
+        raise DomainError(409, "SLUG_UNAVAILABLE", "公开表单地址已被使用")
     validate_form_definition(form.fields, form.notice_text, form.settings)
     form.status = "published"
     form.published_at = utc_now()
@@ -57,6 +77,7 @@ def publish_form(db, form: FormDefinition, actor: User) -> FormDefinition:
 def revise_form(db, form: FormDefinition, actor: User, values: dict, revision: int) -> FormDefinition:
     if form.revision != revision:
         raise DomainError(409, "VERSION_CONFLICT", "表单版本已变化")
+    require_source_org(db, values.get("source_id", form.source_id), form.org_id)
     if form.status == "published":
         revised = FormDefinition(
             org_id=form.org_id,

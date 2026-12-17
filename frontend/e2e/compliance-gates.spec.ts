@@ -21,7 +21,8 @@ test("safe provider labels are visible in the workspace", async ({ page }) => {
 
 
 test("public rights request reaches the masked internal workbench", async ({ page }) => {
-  await page.goto("/rights");
+  await page.goto("/f/product-inquiry");
+  await page.getByRole("link", { name: /需要查阅、更正或删除/ }).click();
   await page.getByLabel("联系邮箱").fill(`rights-${Date.now()}@example.invalid`);
   await page.getByLabel("请求类型").selectOption("deletion");
   await page.getByRole("button", { name: "提交权利请求" }).click();

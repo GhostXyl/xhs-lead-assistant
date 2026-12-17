@@ -2,7 +2,7 @@
 
 ## 工作方式
 - 开始任何阶段前阅读 `docs/architecture.md` 的相关章节和当前代码。
-- 按 `docs/superpowers/plans/2026-12-16-ai-sales-mvp.md` 分阶段实施，一次只完成当前阶段，不顺手扩大范围。
+- 功能实施按 `docs/superpowers/plans/2026-12-16-ai-sales-mvp.md`；审查修复按 `docs/superpowers/plans/2026-12-17-code-review-fixes.md`。一次只完成当前任务，不顺手扩大范围。
 - 每阶段实际运行约定测试；失败必须定位、修复并重跑。
 - 报告修改文件、真实命令、退出码、测试结果和未验证事项。
 - 不修改与本项目无关的文件，不覆盖用户未授权的更改。

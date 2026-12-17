@@ -141,8 +141,8 @@ def submit_form(
         raise DomainError(422, "VALIDATION_ERROR", "公开表单必须包含邮箱字段")
     check_public_rate_limit(db, form.slug, ip_address)
     source = db.get(DataSource, form.source_id)
-    if not source or not source.enabled:
-        raise DomainError(409, "SOURCE_DISABLED", "表单来源已停用")
+    if not source or not source.enabled or source.org_id != form.org_id:
+        raise DomainError(409, "SOURCE_DISABLED", "表单来源不可用")
     canonical = json.dumps({"values": cleaned, "consent": consent}, sort_keys=True, separators=(",", ":"))
     evidence = EvidenceItem(
         org_id=form.org_id,
@@ -273,5 +273,6 @@ def submit_form(
         submission.id,
         after={"status": "merged", "notice_version": form.notice_version},
         metadata_safe={"form_id": str(form.id), "payload_hash": submission.payload_hash},
+        org_id=form.org_id,
     )
     return submission

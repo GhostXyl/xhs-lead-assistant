@@ -14,6 +14,7 @@ class AuditLog(UUIDPrimaryKey, Base):
     __tablename__ = "audit_logs"
 
     actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    org_id: Mapped[UUID | None] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     action: Mapped[str] = mapped_column(String(100), index=True)
     object_type: Mapped[str] = mapped_column(String(100), index=True)
     object_id: Mapped[str] = mapped_column(String(64), index=True)

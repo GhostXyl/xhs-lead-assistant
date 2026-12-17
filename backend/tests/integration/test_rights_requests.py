@@ -2,10 +2,10 @@ from app.models import RightsRequest
 from tests.conftest import csrf_headers, login
 
 
-def test_rights_request_is_minimal_masked_and_audited(client, admin_user, db):
+def test_rights_request_is_minimal_masked_and_audited(client, admin_user, organization, db):
     response = client.post(
         "/api/public/v1/rights-requests",
-        json={"email": "rights@example.invalid", "request_type": "deletion"},
+        json={"email": "rights@example.invalid", "request_type": "deletion", "public_id": str(organization.public_id)},
     )
 
     assert response.status_code == 202

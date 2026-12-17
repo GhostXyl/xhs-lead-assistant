@@ -17,7 +17,9 @@ def list_audit_logs(
     db: Session = Depends(get_db),
     actor: User = Depends(require_roles("admin", "auditor")),
 ):
-    statement = select(AuditLog).order_by(AuditLog.created_at.desc()).limit(page_size)
+    statement = (
+        select(AuditLog).where(AuditLog.org_id == actor.org_id).order_by(AuditLog.created_at.desc()).limit(page_size)
+    )
     if action:
         statement = statement.where(AuditLog.action == action)
     if object_type:

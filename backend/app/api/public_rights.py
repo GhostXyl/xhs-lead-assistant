@@ -21,7 +21,9 @@ def create_rights_request(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    organization = db.scalar(select(Organization).where(Organization.status == "active").limit(1))
+    organization = db.scalar(
+        select(Organization).where(Organization.public_id == payload.public_id, Organization.status == "active")
+    )
     if not organization:
         raise DomainError(503, "EVIDENCE_UNAVAILABLE", "请求入口暂不可用")
     try:

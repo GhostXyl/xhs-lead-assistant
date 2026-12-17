@@ -24,8 +24,15 @@ def append_audit(
     before: object = None,
     after: object = None,
     metadata_safe: dict | None = None,
+    org_id: UUID | None = None,
 ) -> AuditLog:
+    if org_id is None and actor_id is not None:
+        from ...models import User
+
+        actor = db.get(User, actor_id)
+        org_id = actor.org_id if actor else None
     record = AuditLog(
+        org_id=org_id,
         actor_id=actor_id,
         action=action,
         object_type=object_type,

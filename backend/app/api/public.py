@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from ..errors import DomainError
-from ..models import FormDefinition
+from ..models import FormDefinition, Organization
 from ..schemas.inbound import PublicSubmissionRequest
 from ..services.inbound.service import submit_form
 
@@ -37,6 +37,7 @@ async def body_limit(request: Request) -> None:
 @router.get("/{slug}")
 def get_form(slug: str, db: Session = Depends(get_db)):
     form = published_form(db, slug)
+    organization = db.get(Organization, form.org_id)
     return {
         "name": form.name,
         "slug": form.slug,
@@ -45,6 +46,7 @@ def get_form(slug: str, db: Session = Depends(get_db)):
         "notice_version": form.notice_version,
         "notice_text": form.notice_text,
         "success_message": form.settings["success_message"],
+        "rights_url": f"/rights?org={organization.public_id}",
     }
 
 

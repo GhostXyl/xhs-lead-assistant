@@ -16,9 +16,10 @@ from ...models import (
     SendAttempt,
     User,
 )
-from ...schemas.outreach import ApprovalRequest, DraftCreate, RejectRequest, TaskEdit, VersionRequest
+from ...schemas.outreach import ApprovalRequest, DraftCreate, RecoverRequest, RejectRequest, TaskEdit, VersionRequest
 from ...security import decrypt_contact_value, mask_contact_value
 from ...services.jobs.service import enqueue_background_job
+from ...services.outreach.recovery import recover_unknown_task
 from ...services.outreach.service import (
     approve_task,
     cancel_task,
@@ -244,6 +245,20 @@ def cancel(
     task = cancel_task(db, find_task(db, task_id, actor), actor, payload.version, payload.reason)
     db.commit()
     return task_payload(db, task)
+
+
+@router.post("/tasks/{task_id}/recover", status_code=202)
+def recover(
+    task_id: str,
+    payload: RecoverRequest,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_csrf),
+):
+    require_roles("approver")(actor)
+    task = find_task(db, task_id, actor)
+    job = recover_unknown_task(db, task, actor, payload.version, payload.provider_outcome)
+    db.commit()
+    return {"job_id": str(job.id), "status": task.status}
 
 
 @ai_router.get("/{run_id}")

@@ -14,12 +14,14 @@ from ...db import SessionLocal
 from ...errors import DomainError
 from ...models import (
     AIRun,
+    BackgroundJob,
     Company,
     CompanyFact,
     ContactPoint,
     EvidenceItem,
     Interaction,
     Lead,
+    OutboxEvent,
     OutreachApproval,
     OutreachTask,
     SendAttempt,
@@ -35,6 +37,7 @@ from ...schemas.ai import EmailDraft, EmailDraftInput
 from ...security import decrypt_contact_value, generate_token, token_digest
 from ..audit.service import append_audit
 from ..jobs.service import enqueue_background_job
+from .locks import acquire_send_locks, lock_contact_for_suppression, release_send_locks
 
 ELIGIBILITY_BY_PURPOSE = {
     "requested_followup": {"eligible_for_requested_followup", "eligible_with_recorded_consent"},
@@ -315,6 +318,7 @@ def active_suppression(db: Session, point: ContactPoint) -> SuppressionEntry | N
 
 
 def suppress_contact_point(db: Session, point: ContactPoint, reason: str, actor_id: UUID | None) -> SuppressionEntry:
+    lock_contact_for_suppression(db, point.id)
     suppression = active_suppression(db, point)
     if not suppression:
         suppression = SuppressionEntry(
@@ -332,7 +336,7 @@ def suppress_contact_point(db: Session, point: ContactPoint, reason: str, actor_
     tasks = db.scalars(
         select(OutreachTask).where(
             OutreachTask.contact_point_id == point.id,
-            OutreachTask.status.in_(["draft", "pending_review", "approved", "queued"]),
+            OutreachTask.status.in_(["draft", "pending_review", "approved", "queued", "sending"]),
         )
     ).all()
     for task in tasks:
@@ -361,6 +365,34 @@ def suppress_contact_point(db: Session, point: ContactPoint, reason: str, actor_
     return suppression
 
 
+def schedule_send_retry(session: Session, task: OutreachTask, reason: str, available_at) -> BackgroundJob:
+    task.status = "queued"
+    task.last_error = reason
+    task.scheduled_at = available_at
+    task.version += 1
+    job = enqueue_background_job(
+        session,
+        "send",
+        f"send:{task.id}:retry:{task.version}",
+        {"task_id": str(task.id)},
+        "outreach",
+        org_id=task.org_id,
+    )
+    session.flush()
+    event = session.scalar(select(OutboxEvent).where(OutboxEvent.aggregate_id == str(job.id)))
+    event.available_at = available_at
+    append_audit(
+        session,
+        task.approved_by,
+        "outreach.retry_scheduled",
+        "outreach_task",
+        task.id,
+        after={"reason": reason, "scheduled_at": available_at.isoformat()},
+        org_id=task.org_id,
+    )
+    return job
+
+
 def validate_send_environment() -> None:
     settings = get_settings()
     if settings.mail_provider == "smtp" and not settings.enable_real_sending:
@@ -377,6 +409,7 @@ def send_task(
     session = session_factory()
     attempt = None
     task = None
+    lock_keys = []
     try:
         statement = select(OutreachTask).where(OutreachTask.id == UUID(str(task_id)))
         if session.bind.dialect.name == "postgresql":
@@ -390,6 +423,7 @@ def send_task(
             return {"status": task.status, "task_id": str(task.id)}
         if task.status != "queued":
             raise DomainError(409, "APPROVAL_INVALID", "任务不在待发送状态")
+        lock_keys = acquire_send_locks(session, task.org_id, task.contact_point_id)
         try:
             validate_send_environment()
             lead = session.get(Lead, task.lead_id)
@@ -463,6 +497,15 @@ def send_task(
             session.commit()
         except DomainError as error:
             session.rollback()
+            if error.code in {"GLOBAL_RATE_LIMIT", "RECIPIENT_COOLDOWN"}:
+                available_at = (
+                    utc_now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                    if error.code == "GLOBAL_RATE_LIMIT"
+                    else utc_now() + timedelta(hours=1)
+                )
+                schedule_send_retry(session, task, error.code, available_at)
+                session.commit()
+                return {"status": "retry_scheduled", "task_id": str(task.id), "scheduled_at": available_at.isoformat()}
             task.last_error = error.code
             task.version += 1
             if error.code in {"APPROVAL_HASH_MISMATCH", "APPROVAL_INVALID"}:
@@ -492,10 +535,15 @@ def send_task(
             result = (mail_provider or get_mail_provider()).send(message)
         except DomainError as error:
             session.rollback()
-            task.status = "failed"
-            task.last_error = error.code
             attempt.status = "failed"
             attempt.error_safe = error.code
+            if error.code == "MAIL_TEMPORARY_FAILURE" and attempt.attempt_no < get_settings().outreach_max_attempts:
+                available_at = utc_now() + timedelta(seconds=60 * attempt.attempt_no)
+                schedule_send_retry(session, task, error.code, available_at)
+                session.commit()
+                return {"status": "retry_scheduled", "task_id": str(task.id), "scheduled_at": available_at.isoformat()}
+            task.status = "failed"
+            task.last_error = error.code
             session.commit()
             raise
         task.status = "sent"
@@ -530,6 +578,7 @@ def send_task(
             "delivery_mode": "local_capture" if settings.mail_provider == "mailpit" else "smtp",
         }
     finally:
+        release_send_locks(session, lock_keys)
         session.close()
 
 

@@ -40,3 +40,8 @@ class SuppressionCreate(BaseModel):
 
 class UnsubscribeRequest(BaseModel):
     token: str = Field(min_length=20, max_length=500)
+
+
+class RecoverRequest(VersionRequest):
+    provider_outcome: Literal["not_delivered"]
+    reason: str = Field(min_length=1, max_length=1000)

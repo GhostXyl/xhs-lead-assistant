@@ -2,6 +2,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import UTC, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -9,7 +10,6 @@ import httpx
 import pytest
 import redis
 
-from app.errors import DomainError
 from app.models import (
     AIRun,
     BackgroundJob,
@@ -370,8 +370,144 @@ def test_global_daily_limit_blocks_mail_provider(db, admin_user, outreach_contex
     db.commit()
     provider = FakeMailProvider()
 
-    with pytest.raises(DomainError) as error:
-        send_task(task.id, session_factory=TestingSessionLocal, mail_provider=provider)
+    result = send_task(task.id, session_factory=TestingSessionLocal, mail_provider=provider)
 
-    assert error.value.code == "GLOBAL_RATE_LIMIT"
+    assert result["status"] == "retry_scheduled"
+    assert result["scheduled_at"]
     assert not provider.messages
+    db.refresh(task)
+    assert task.status == "queued"
+    from app.models import OutboxEvent
+
+    event_time = db.query(OutboxEvent).order_by(OutboxEvent.created_at.desc()).first().available_at
+    if event_time.tzinfo is None:
+        event_time = event_time.replace(tzinfo=UTC)
+    assert event_time > utc_now()
+
+
+def test_unknown_send_result_requires_explicit_manual_recovery(client, db, admin_user, outreach_context):
+    from app.services.outreach.recovery import mark_stale_sending
+
+    point = outreach_context["point"]
+    task = OutreachTask(
+        org_id=point.org_id,
+        lead_id=outreach_context["lead"].id,
+        contact_point_id=point.id,
+        created_by=admin_user.id,
+        purpose="requested_followup",
+        template_version="followup_v1",
+        subject="未知结果恢复",
+        body_text="合成正文",
+        status="sending",
+        approved_by=admin_user.id,
+        approved_at=utc_now(),
+        updated_at=utc_now() - timedelta(minutes=10),
+    )
+    task.content_sha256 = compute_content_hash(task.subject, task.body_text, point.id, task.purpose)
+    db.add(task)
+    db.flush()
+    db.add(
+        OutreachApproval(
+            task_id=task.id,
+            actor_id=admin_user.id,
+            action="approve",
+            content_sha256=task.content_sha256,
+        )
+    )
+    db.commit()
+
+    assert mark_stale_sending(db) == 1
+    assert task.last_error == "MAIL_UNKNOWN_RESULT"
+    db.commit()
+    login(client)
+    response = client.post(
+        f"/api/v1/outreach/tasks/{task.id}/recover",
+        json={"version": task.version, "provider_outcome": "not_delivered", "reason": "已核对 Mailpit 无邮件"},
+        headers=csrf_headers(client),
+    )
+
+    assert response.status_code == 202, response.text
+    db.refresh(task)
+    assert task.status == "queued"
+
+
+@pytest.mark.skipif(IS_SQLITE or os.name == "nt", reason="Advisory lock concurrency requires PostgreSQL")
+def test_different_tasks_same_recipient_are_serialized_with_unsubscribe(db, admin_user, outreach_context):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    point = outreach_context["point"]
+    tasks = []
+    for index in range(2):
+        task = OutreachTask(
+            org_id=point.org_id,
+            lead_id=outreach_context["lead"].id,
+            contact_point_id=point.id,
+            created_by=admin_user.id,
+            purpose="requested_followup",
+            template_version="followup_v1",
+            subject=f"同联系点竞争 {index}",
+            body_text="合成正文",
+            status="queued",
+            approved_by=admin_user.id,
+            approved_at=utc_now(),
+        )
+        task.content_sha256 = compute_content_hash(task.subject, task.body_text, point.id, task.purpose)
+        db.add(task)
+        db.flush()
+        db.add(
+            OutreachApproval(
+                task_id=task.id,
+                actor_id=admin_user.id,
+                action="approve",
+                content_sha256=task.content_sha256,
+            )
+        )
+        tasks.append(task)
+    db.commit()
+
+    class BlockingProvider:
+        def __init__(self):
+            self.active = 0
+            self.max_active = 0
+            self.calls = []
+            self.entered = threading.Event()
+            self.release = threading.Event()
+            self.lock = threading.Lock()
+
+        def send(self, message):
+            with self.lock:
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+                self.calls.append(time.monotonic())
+            self.entered.set()
+            self.release.wait(5)
+            with self.lock:
+                self.active -= 1
+            return MailResult(provider_message_id=message["Message-ID"])
+
+    provider = BlockingProvider()
+    suppression_completed = []
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = [executor.submit(send_task, task.id, TestingSessionLocal, provider) for task in tasks]
+        assert provider.entered.wait(5)
+
+        def suppress():
+            from app.services.outreach.service import suppress_contact_point
+
+            with TestingSessionLocal() as session:
+                current = session.get(ContactPoint, point.id)
+                suppress_contact_point(session, current, "concurrent_opt_out", admin_user.id)
+                session.commit()
+                suppression_completed.append(time.monotonic())
+
+        suppression = executor.submit(suppress)
+        time.sleep(0.1)
+        provider.release.set()
+        for future in [suppression, *futures]:
+            future.result(timeout=15)
+
+    assert provider.max_active == 1
+    assert len(provider.calls) <= 1
+    assert all(call < suppression_completed[0] for call in provider.calls)

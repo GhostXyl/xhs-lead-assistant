@@ -1,4 +1,4 @@
-.PHONY: setup infra migrate seed-demo dev demo test e2e verify backup restore reset-demo
+.PHONY: setup infra migrate seed-demo dev demo test e2e verify backup restore reset-demo capacity
 
 setup:
 	bash scripts/bootstrap.sh
@@ -20,7 +20,7 @@ demo:
 	cd backend && uv run python ../scripts/demo_flow.py
 
 test:
-	cd backend && uv run --extra dev pytest
+	cd backend && uv run python ../scripts/run_tests.py
 	cd frontend && npm run build
 
 e2e:
@@ -37,3 +37,6 @@ restore:
 
 reset-demo:
 	bash scripts/reset_demo.sh
+
+capacity:
+	bash scripts/capacity.sh

@@ -41,6 +41,10 @@ def execute_job(job_id: str, session_factory: sessionmaker = SessionLocal, mail_
             from ..outreach.service import send_task
 
             result = send_task(job.payload["task_id"], session_factory=session_factory, mail_provider=mail_provider)
+        elif job.job_type == "export":
+            from ...services.exports import export_companies
+
+            result = export_companies(session, job)
         else:
             raise DomainError(422, "JOB_TYPE_UNSUPPORTED", "不支持的后台任务类型")
         job.status = "completed"

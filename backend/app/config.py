@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     candidate_threshold: float = 0.80
     public_form_rate_limit: int = 10
     public_body_max_bytes: int = 65536
+    export_storage_path: Path = ROOT_DIR / "var" / "exports"
     log_level: str = "INFO"
 
     @model_validator(mode="after")

@@ -5,6 +5,7 @@ from .auth import router as auth_router
 from .companies import router as companies_router
 from .contacts import router as contacts_router
 from .dashboard import router as dashboard_router
+from .exports import router as exports_router
 from .forms import router as forms_router
 from .icp_rules import router as icp_rules_router
 from .imports import router as imports_router
@@ -24,6 +25,7 @@ router.include_router(imports_router)
 router.include_router(companies_router)
 router.include_router(contacts_router)
 router.include_router(forms_router)
+router.include_router(exports_router)
 router.include_router(leads_router)
 router.include_router(icp_rules_router)
 router.include_router(outreach_router)

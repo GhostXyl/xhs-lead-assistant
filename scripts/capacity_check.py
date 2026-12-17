@@ -24,7 +24,10 @@ def main() -> None:
     with psycopg.connect(connection_url) as connection:
         with connection.cursor() as cursor:
             ids = {key: str(uuid.uuid4()) for key in ("org", "user", "source", "batch")}
-            cursor.execute("INSERT INTO organizations (id,name,status,created_at) VALUES (%s,%s,'active',now())", (ids["org"], "Capacity synthetic org"))
+            cursor.execute(
+                "INSERT INTO organizations (id,public_id,name,status,created_at) VALUES (%s,%s,%s,'active',now())",
+                (ids["org"], ids["org"], "Capacity synthetic org"),
+            )
             cursor.execute(
                 "INSERT INTO users (id,org_id,email,password_hash,role,status,version,created_at,updated_at) VALUES (%s,%s,%s,%s,'admin','active',1,now(),now())",
                 (ids["user"], ids["org"], "capacity@example.invalid", "synthetic-not-usable"),

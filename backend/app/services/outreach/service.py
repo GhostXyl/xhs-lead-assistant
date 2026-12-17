@@ -412,18 +412,18 @@ def send_task(
     lock_keys = []
     try:
         statement = select(OutreachTask).where(OutreachTask.id == UUID(str(task_id)))
-        if session.bind.dialect.name == "postgresql":
-            statement = statement.with_for_update()
         task = session.scalar(statement)
         if not task:
             raise DomainError(404, "NOT_FOUND", "触达任务不存在")
-        if task.status == "sent":
-            return {"status": "sent", "task_id": str(task.id)}
-        if task.status in {"suppressed", "cancelled", "sending"}:
+        if task.status in {"sent", "suppressed", "cancelled", "sending"}:
+            return {"status": task.status, "task_id": str(task.id)}
+        lock_keys = acquire_send_locks(session, task.org_id, task.contact_point_id)
+        if session.bind.dialect.name == "postgresql":
+            task = session.scalar(statement.with_for_update().execution_options(populate_existing=True))
+        if task.status in {"sent", "suppressed", "cancelled", "sending"}:
             return {"status": task.status, "task_id": str(task.id)}
         if task.status != "queued":
             raise DomainError(409, "APPROVAL_INVALID", "任务不在待发送状态")
-        lock_keys = acquire_send_locks(session, task.org_id, task.contact_point_id)
         try:
             validate_send_environment()
             lead = session.get(Lead, task.lead_id)

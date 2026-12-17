@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...errors import DomainError
-from ...models import Contact, ContactPoint, EvidenceItem, ProcessingRecord, User
+from ...models import Contact, ContactPoint, EvidenceItem, ProcessingRecord, User, utc_now
 from ...schemas.inbound import ContactReviewRequest
 from ...security import decrypt_contact_value, mask_contact_value
 from ...services.audit.service import append_audit
@@ -79,6 +79,10 @@ def review_eligibility(
     }
     if payload.eligibility not in allowed:
         raise DomainError(422, "VALIDATION_ERROR", "触达资格无效")
+    if point.outreach_eligibility == "blocked_permanently" and payload.eligibility != "blocked_permanently":
+        raise DomainError(409, "SUPPRESSED", "永久阻断的联系点不能通过人工复核复活")
+    if payload.expires_at <= utc_now():
+        raise DomainError(422, "VALIDATION_ERROR", "复核有效期必须晚于当前时间")
     point.outreach_eligibility = payload.eligibility
     point.version += 1
     contact.review_status = "reviewed"
@@ -93,6 +97,7 @@ def review_eligibility(
         notice_version="manual-review",
         notice_text_hash=notice_hash,
         evidence_id=evidence.id,
+        expires_at=payload.expires_at,
     )
     db.add(record)
     append_audit(
@@ -101,7 +106,11 @@ def review_eligibility(
         "contact.review_eligibility",
         "contact_point",
         point.id,
-        after={"eligibility": point.eligibility, "purpose": payload.purpose},
+        after={
+            "eligibility": point.outreach_eligibility,
+            "purpose": payload.purpose,
+            "expires_at": payload.expires_at.isoformat(),
+        },
     )
     db.commit()
     return contact_payload(db, contact)

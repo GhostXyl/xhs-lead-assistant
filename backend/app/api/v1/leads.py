@@ -8,7 +8,9 @@ from ...db import get_db
 from ...errors import DomainError
 from ...models import Contact, ContactPoint, ICPRule, Lead, LeadStateHistory, ScoreResult, User
 from ...schemas.companies import LeadAction, ScoreRequest
+from ...schemas.inbound import BindContactRequest
 from ...security import decrypt_contact_value, mask_contact_value
+from ...services.audit.service import append_audit
 from ...services.jobs.service import enqueue_background_job
 from ...services.prospecting.service import change_lead_state
 from ..deps import get_current_user, require_csrf, require_roles
@@ -122,6 +124,38 @@ def get_lead(lead_id: str, db: Session = Depends(get_db), actor: User = Depends(
             for item in history
         ],
     }
+
+
+@router.post("/{lead_id}/bind-contact")
+def bind_contact(
+    lead_id: str,
+    payload: BindContactRequest,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_csrf),
+):
+    require_roles("sales")(actor)
+    lead = find_lead(db, lead_id, actor)
+    contact = db.get(Contact, payload.contact_id)
+    if not contact or contact.org_id != actor.org_id or contact.company_id != lead.company_id:
+        raise DomainError(422, "VALIDATION_ERROR", "联系人不属于该线索企业")
+    lead = db.scalar(select(Lead).where(Lead.id == lead.id).with_for_update().execution_options(populate_existing=True))
+    if lead.version != payload.version:
+        raise DomainError(409, "VERSION_CONFLICT", "线索版本已变化")
+    point = db.scalar(select(ContactPoint).where(ContactPoint.contact_id == contact.id))
+    if not point:
+        raise DomainError(422, "VALIDATION_ERROR", "联系人没有可用联系点")
+    lead.primary_contact_id = contact.id
+    lead.version += 1
+    append_audit(
+        db,
+        actor.id,
+        "lead.bind_contact",
+        "lead",
+        lead.id,
+        after={"primary_contact_id": str(contact.id), "version": lead.version},
+    )
+    db.commit()
+    return lead_payload(lead)
 
 
 @router.post("/{lead_id}/score", status_code=202)

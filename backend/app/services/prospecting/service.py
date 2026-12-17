@@ -161,6 +161,7 @@ def transition_lead_state(lead: Lead, action: str, reason: str) -> str:
 
 
 def change_lead_state(db: Session, lead: Lead, actor: User, action: str, reason: str, version: int) -> Lead:
+    lead = db.scalar(select(Lead).where(Lead.id == lead.id).with_for_update().execution_options(populate_existing=True))
     if lead.version != version:
         raise DomainError(409, "VERSION_CONFLICT", "线索版本已变化")
     before = lead.status

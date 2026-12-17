@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -31,6 +32,11 @@ class PublicSubmissionRequest(BaseModel):
     website: str = Field(default="", max_length=200)
 
 
+class BindContactRequest(BaseModel):
+    contact_id: UUID
+    version: int = Field(ge=1)
+
+
 class ContactReviewRequest(BaseModel):
     contact_point_id: UUID
     version: int = Field(ge=1)
@@ -38,3 +44,4 @@ class ContactReviewRequest(BaseModel):
     purpose: str = Field(min_length=1, max_length=60)
     basis_type: str = Field(min_length=1, max_length=60)
     evidence_id: UUID
+    expires_at: datetime

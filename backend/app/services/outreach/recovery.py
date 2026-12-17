@@ -41,7 +41,7 @@ def recover_unknown_task(db, task: OutreachTask, actor: User, version: int, prov
     point = db.get(ContactPoint, task.contact_point_id)
     if lead.status not in {"qualified", "nurturing"}:
         raise DomainError(409, "LEAD_INELIGIBLE", "线索已不合格")
-    validate_eligibility(point, task.purpose)
+    validate_eligibility(db, point, task.purpose)
     if active_suppression(db, point):
         raise DomainError(409, "SUPPRESSED", "联系点已在抑制名单")
     task.status = "approved"

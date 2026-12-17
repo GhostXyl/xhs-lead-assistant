@@ -13,6 +13,8 @@ from ...models import (
     CompanyAlias,
     CompanyFact,
     CompanyIdentifier,
+    Contact,
+    ContactPoint,
     DataSource,
     DuplicateCandidate,
     EvidenceItem,
@@ -20,6 +22,7 @@ from ...models import (
     User,
 )
 from ...schemas.companies import CompanyCreate, FactConfirm, LeadCreate, MergeRequest
+from ...security import decrypt_contact_value, mask_contact_value
 from ...services.audit.service import append_audit
 from ...services.companies.service import merge_companies, resolve_company
 from ...services.prospecting.service import create_candidate_lead
@@ -116,6 +119,7 @@ def get_company(company_id: str, db: Session = Depends(get_db), actor: User = De
     aliases = db.scalars(select(CompanyAlias).where(CompanyAlias.company_id == company.id)).all()
     identifiers = db.scalars(select(CompanyIdentifier).where(CompanyIdentifier.company_id == company.id)).all()
     leads = db.scalars(select(Lead).where(Lead.company_id == company.id, Lead.org_id == actor.org_id)).all()
+    contacts = db.scalars(select(Contact).where(Contact.company_id == company.id, Contact.org_id == actor.org_id)).all()
     return {
         **company_payload(company),
         "facts": [
@@ -135,6 +139,23 @@ def get_company(company_id: str, db: Session = Depends(get_db), actor: User = De
             for item in identifiers
         ],
         "leads": [lead_payload(lead) for lead in leads],
+        "contacts": [
+            {
+                "id": str(contact.id),
+                "full_name": contact.full_name,
+                "source_kind": contact.source_kind,
+                "points": [
+                    {
+                        "id": str(point.id),
+                        "masked_value": mask_contact_value(point.kind, decrypt_contact_value(point.value_ciphertext)),
+                        "outreach_eligibility": point.outreach_eligibility,
+                        "version": point.version,
+                    }
+                    for point in db.scalars(select(ContactPoint).where(ContactPoint.contact_id == contact.id)).all()
+                ],
+            }
+            for contact in contacts
+        ],
     }
 
 

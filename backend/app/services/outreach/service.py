@@ -24,6 +24,7 @@ from ...models import (
     OutboxEvent,
     OutreachApproval,
     OutreachTask,
+    ProcessingRecord,
     SendAttempt,
     SuppressionEntry,
     UnsubscribeToken,
@@ -59,9 +60,23 @@ def compute_content_hash(subject: str, body_text: str, contact_point_id: UUID, p
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def validate_eligibility(point: ContactPoint, purpose: str) -> None:
+def validate_eligibility(db: Session, point: ContactPoint, purpose: str) -> None:
     if purpose not in ELIGIBILITY_BY_PURPOSE or point.outreach_eligibility not in ELIGIBILITY_BY_PURPOSE[purpose]:
         raise DomainError(409, "CONTACT_INELIGIBLE", "联系点不具备当前目的的触达资格")
+    record = db.scalar(
+        select(ProcessingRecord)
+        .where(
+            ProcessingRecord.subject_type == "contact_point",
+            ProcessingRecord.subject_id == point.id,
+            ProcessingRecord.purpose == purpose,
+            ProcessingRecord.withdrawn_at.is_(None),
+            ProcessingRecord.expires_at.is_not(None),
+            ProcessingRecord.expires_at > utc_now(),
+        )
+        .order_by(ProcessingRecord.occurred_at.desc())
+    )
+    if not record:
+        raise DomainError(409, "CONTACT_INELIGIBLE", "没有有效且未撤回的处理依据")
 
 
 def create_draft_task(
@@ -228,7 +243,7 @@ def approve_task(
     point = db.get(ContactPoint, task.contact_point_id)
     if lead.status not in {"qualified", "nurturing"}:
         raise DomainError(409, "LEAD_INELIGIBLE", "线索已不合格")
-    validate_eligibility(point, task.purpose)
+    validate_eligibility(db, point, task.purpose)
     if active_suppression(db, point):
         raise DomainError(409, "SUPPRESSED", "联系点已在抑制名单")
     task.status = "approved"
@@ -444,7 +459,7 @@ def send_task(
                 raise DomainError(409, "APPROVAL_HASH_MISMATCH", "审批内容与当前内容不一致")
             if lead.status not in {"qualified", "nurturing"}:
                 raise DomainError(409, "LEAD_INELIGIBLE", "线索已不合格")
-            validate_eligibility(point, task.purpose)
+            validate_eligibility(session, point, task.purpose)
             suppression = active_suppression(session, point)
             if suppression:
                 task.status = "suppressed"

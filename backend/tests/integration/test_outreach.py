@@ -20,6 +20,7 @@ from app.models import (
     Lead,
     OutreachApproval,
     OutreachTask,
+    ProcessingRecord,
     SendAttempt,
     SuppressionEntry,
     utc_now,
@@ -79,6 +80,19 @@ def outreach_context(db, admin_user, source, organization):
     )
     db.add(point)
     db.flush()
+    db.add(
+        ProcessingRecord(
+            org_id=organization.id,
+            subject_type="contact_point",
+            subject_id=point.id,
+            purpose="requested_followup",
+            basis_type="active_request",
+            notice_version="synthetic-notice-v1",
+            notice_text_hash="a" * 64,
+            evidence_id=evidence.id,
+            expires_at=utc_now() + timedelta(days=30),
+        )
+    )
     lead = Lead(
         org_id=organization.id,
         company_id=company.id,

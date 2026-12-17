@@ -85,7 +85,6 @@ def test_retention_cleanup_is_idempotent(db, admin_user, source, eligibility_con
 
 
 def test_new_valid_record_prevents_old_expired_record_from_blocking_again(db, eligibility_context):
-
     context = eligibility_context
     old = processing_record(context, expires_at=utc_now() - timedelta(days=1))
     db.add(old)
@@ -103,3 +102,63 @@ def test_new_valid_record_prevents_old_expired_record_from_blocking_again(db, el
 
     assert context["point"].outreach_eligibility == "eligible_for_requested_followup"
     assert old.cleaned_at is not None
+
+
+def test_renewal_still_redacts_expired_submission(db, admin_user, source, eligibility_context):
+    from app.models import FormDefinition, FormSubmission
+
+    context = eligibility_context
+    old = processing_record(context, expires_at=utc_now() - timedelta(days=1))
+    renewed = processing_record(context, expires_at=utc_now() + timedelta(days=30))
+    form = FormDefinition(
+        org_id=source.org_id,
+        source_id=source.id,
+        slug="renewal-retention",
+        name="续期保留测试",
+        fields=[],
+        notice_version="notice-v1",
+        notice_text="synthetic",
+        settings={},
+        created_by=admin_user.id,
+        status="published",
+    )
+    db.add_all([old, renewed, form])
+    db.flush()
+    submission = FormSubmission(
+        org_id=source.org_id,
+        form_id=form.id,
+        payload={"values": {"name": "旧提交联系人", "email": "public@example.invalid"}, "consent": {}},
+        payload_hash="b" * 64,
+        dedupe_key="expired-submission",
+        processing_record_id=old.id,
+    )
+    db.add(submission)
+    context["point"].outreach_eligibility = "eligible_for_requested_followup"
+    db.commit()
+
+    cleanup_expired_records(db)
+    db.commit()
+
+    assert context["point"].outreach_eligibility == "eligible_for_requested_followup"
+    assert submission.payload["redacted"] is True
+    assert "public@example.invalid" not in str(submission.payload)
+    assert old.cleaned_at is not None
+
+
+def test_valid_record_for_another_purpose_does_not_prevent_blocking(db, eligibility_context):
+    context = eligibility_context
+    expired = processing_record(
+        context,
+        purpose="marketing_updates",
+        expires_at=utc_now() - timedelta(days=1),
+    )
+    renewed = processing_record(context, purpose="requested_followup")
+    context["point"].outreach_eligibility = "eligible_with_recorded_consent"
+    db.add_all([expired, renewed])
+    db.commit()
+
+    cleanup_expired_records(db)
+    db.commit()
+
+    assert context["point"].outreach_eligibility == "blocked_pending_review"
+    assert expired.cleaned_at is not None

@@ -38,41 +38,39 @@ def cleanup_expired_records(db) -> dict:
         )
     ).all()
     for record in expired_processing:
+        record.cleaned_at = now
         if record.subject_type != "contact_point":
             continue
         point = db.get(ContactPoint, record.subject_id)
-        if not point:
-            record.cleaned_at = now
-            continue
-        valid_record = db.scalar(
-            select(ProcessingRecord).where(
-                ProcessingRecord.subject_id == point.id,
-                ProcessingRecord.id != record.id,
-                ProcessingRecord.withdrawn_at.is_(None),
-                ProcessingRecord.expires_at.is_not(None),
-                ProcessingRecord.expires_at > now,
+        valid_record = None
+        if point:
+            valid_record = db.scalar(
+                select(ProcessingRecord).where(
+                    ProcessingRecord.subject_id == point.id,
+                    ProcessingRecord.id != record.id,
+                    ProcessingRecord.purpose == record.purpose,
+                    ProcessingRecord.withdrawn_at.is_(None),
+                    ProcessingRecord.expires_at.is_not(None),
+                    ProcessingRecord.expires_at > now,
+                )
             )
-        )
-        if valid_record:
-            record.cleaned_at = now
-            continue
-        if point.outreach_eligibility not in {"blocked_permanently", "blocked_pending_review"}:
-            point.outreach_eligibility = "blocked_pending_review"
-            point.version += 1
-        tasks = db.scalars(
-            select(OutreachTask).where(
-                OutreachTask.contact_point_id == point.id,
-                OutreachTask.status.in_(["draft", "pending_review", "approved", "queued"]),
-            )
-        ).all()
-        for task in tasks:
-            task.status = "cancelled"
-            task.last_error = "CONTACT_INELIGIBLE"
-            task.version += 1
+        if point and not valid_record:
+            if point.outreach_eligibility not in {"blocked_permanently", "blocked_pending_review"}:
+                point.outreach_eligibility = "blocked_pending_review"
+                point.version += 1
+            tasks = db.scalars(
+                select(OutreachTask).where(
+                    OutreachTask.contact_point_id == point.id,
+                    OutreachTask.status.in_(["draft", "pending_review", "approved", "queued"]),
+                )
+            ).all()
+            for task in tasks:
+                task.status = "cancelled"
+                task.last_error = "CONTACT_INELIGIBLE"
+                task.version += 1
         submissions = db.scalars(select(FormSubmission).where(FormSubmission.processing_record_id == record.id)).all()
         for submission in submissions:
             submission.payload = {"redacted": True, "consent": submission.payload.get("consent", {})}
-        record.cleaned_at = now
 
     expired_evidence = []
     expired_paths = set()

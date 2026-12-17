@@ -6,6 +6,7 @@ from .imports import EvidenceItem, ImportBatch, RawRecord
 from .inbound import (
     Contact,
     ContactPoint,
+    ContactPointRawRecord,
     FormDefinition,
     FormSubmission,
     Interaction,
@@ -40,6 +41,7 @@ __all__ = [
     "CompanyIdentifier",
     "Contact",
     "ContactPoint",
+    "ContactPointRawRecord",
     "FormDefinition",
     "FormSubmission",
     "Interaction",

@@ -10,6 +10,14 @@ down_revision = "0008_rights_execution"
 
 def upgrade() -> None:
     op.add_column("rights_requests", sa.Column("verification_evidence", sa.Text()))
+    op.execute(
+        """
+        UPDATE rights_requests
+        SET status = 'verifying', verified_by = NULL, verified_at = NULL
+        WHERE status = 'processing'
+          AND (verification_evidence IS NULL OR btrim(verification_evidence) = '')
+        """
+    )
     op.add_column("processing_records", sa.Column("cleaned_at", sa.DateTime(timezone=True)))
     op.add_column(
         "contact_points",

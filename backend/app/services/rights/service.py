@@ -8,6 +8,7 @@ from ...errors import DomainError
 from ...models import (
     Contact,
     ContactPoint,
+    ContactPointRawRecord,
     EvidenceItem,
     FormSubmission,
     Interaction,
@@ -41,7 +42,7 @@ def withdraw_records(db, request: RightsRequest, point: ContactPoint | None) -> 
 
 
 def execute_rights_request(db, request: RightsRequest, actor: User) -> dict:
-    if not request.verified_by or not request.verified_at:
+    if not request.verified_by or not request.verified_at or not (request.verification_evidence or "").strip():
         raise DomainError(409, "IDENTITY_VERIFICATION_REQUIRED", "完成前必须记录身份核验")
     point = find_request_point(db, request)
     report_path = None
@@ -70,12 +71,21 @@ def execute_rights_request(db, request: RightsRequest, actor: User) -> dict:
                 submission.payload = {"redacted": True, "consent": submission.payload.get("consent", {})}
             for interaction in db.scalars(select(Interaction).where(Interaction.contact_id == contact.id)).all():
                 interaction.content_text = None
+            raw_record_ids = set(
+                db.scalars(
+                    select(ContactPointRawRecord.raw_record_id).where(
+                        ContactPointRawRecord.contact_point_id == point.id
+                    )
+                ).all()
+            )
             if point.raw_record_id:
-                raw = db.get(RawRecord, point.raw_record_id)
+                raw_record_ids.add(point.raw_record_id)
+            for raw_record_id in raw_record_ids:
+                raw = db.get(RawRecord, raw_record_id)
                 if raw:
                     raw.payload = {"redacted": True}
                 evidence_items = db.scalars(
-                    select(EvidenceItem).where(EvidenceItem.raw_record_id == point.raw_record_id)
+                    select(EvidenceItem).where(EvidenceItem.raw_record_id == raw_record_id)
                 ).all()
                 for evidence in evidence_items:
                     evidence.excerpt = None

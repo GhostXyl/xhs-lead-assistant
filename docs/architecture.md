@@ -441,6 +441,7 @@ LOG_LEVEL=INFO
 | `company_facts` | `company_id,field_name,value_jsonb,fact_kind,confidence,evidence_id,supersedes_id,created_by` | `fact_kind=source_observed/ai_inferred/human_confirmed` |
 | `contacts` | `id,org_id,company_id,full_name,role_title,source_kind,verification_status,review_status` | 公司角色人物不等于采购决策人 |
 | `contact_points` | `id,org_id,contact_id,kind,value_ciphertext,value_hash,normalized_value,verification_status,outreach_eligibility` | 邮箱／电话哈希索引；默认阻断公开联系人 |
+| `contact_point_raw_records` | `id,contact_point_id,raw_record_id,created_at` | 联系点与每次导入的原始记录多对多关联；删除请求可清理全部关联明文 |
 | `processing_records` | `subject_type,subject_id,purpose,basis_type,notice_version,notice_text_hash,occurred_at,withdrawn_at,evidence_id` | 统一记录告知、同意、主动请求、复核依据和撤回 |
 | `icp_rules` | `id,name,version,definition,status,created_by` | 已发布版本不可原地改写 |
 | `leads` | `id,org_id,company_id,primary_contact_id,origin,status,owner_id,qualified_by,qualified_at,version` | `origin=prospecting/inbound/manual` |

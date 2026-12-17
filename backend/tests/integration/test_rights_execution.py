@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 import pytest
 
-from app.models import ProcessingRecord, SuppressionEntry
+from app.errors import DomainError
+from app.models import ProcessingRecord, SuppressionEntry, utc_now
 from tests.conftest import csrf_headers, login
 from tests.integration import test_eligibility
 from tests.integration.test_eligibility import processing_record
@@ -84,7 +87,7 @@ def test_imported_contact_deletion_redacts_raw_evidence_and_file(
     client, db, admin_user, source, eligibility_context, tmp_path, monkeypatch
 ):
     from app.config import get_settings
-    from app.models import Contact, ImportBatch, Organization, RawRecord
+    from app.models import Contact, EvidenceItem, ImportBatch, Organization, RawRecord
 
     context = eligibility_context
     batch = ImportBatch(
@@ -116,6 +119,48 @@ def test_imported_contact_deletion_redacts_raw_evidence_and_file(
     context["evidence"].excerpt = "public@example.invalid"
     tmp_path.mkdir(exist_ok=True)
     (tmp_path / "rights.csv").write_text("public@example.invalid", encoding="utf-8")
+    from app.services.inbound.service import create_imported_contact
+
+    create_imported_contact(
+        db, context["company"], "公开联系人", "public@example.invalid", source, admin_user.id, raw_record=raw
+    )
+    second_batch = ImportBatch(
+        org_id=source.org_id,
+        source_id=source.id,
+        created_by=admin_user.id,
+        original_filename="rights-2.csv",
+        storage_path="rights-2.csv",
+        media_type="text/csv",
+        file_sha256="b" * 64,
+        mapping={},
+        counts={},
+        errors=[],
+    )
+    db.add(second_batch)
+    db.flush()
+    second_raw = RawRecord(
+        batch_id=second_batch.id,
+        source_record_key="rights-row-2",
+        payload={"contact_email": "public@example.invalid"},
+        payload_sha256="c" * 64,
+        location={"row": 2},
+    )
+    db.add(second_raw)
+    db.flush()
+    second_evidence = EvidenceItem(
+        org_id=source.org_id,
+        source_id=source.id,
+        raw_record_id=second_raw.id,
+        storage_path="rights-2.csv",
+        sha256="c" * 64,
+        media_type="text/csv",
+        excerpt="public@example.invalid",
+    )
+    db.add(second_evidence)
+    create_imported_contact(
+        db, context["company"], "公开联系人", "public@example.invalid", source, admin_user.id, raw_record=second_raw
+    )
+    (tmp_path / "rights-2.csv").write_text("public@example.invalid", encoding="utf-8")
     monkeypatch.setattr(get_settings(), "import_storage_path", tmp_path)
     organization = db.get(Organization, admin_user.org_id)
     db.commit()
@@ -142,7 +187,36 @@ def test_imported_contact_deletion_redacts_raw_evidence_and_file(
 
     db.expire_all()
     assert raw.payload == {"redacted": True}
+    assert second_raw.payload == {"redacted": True}
+    assert second_evidence.excerpt is None
+    assert not (tmp_path / "rights-2.csv").exists()
     assert context["evidence"].excerpt is None
     assert not (tmp_path / "rights.csv").exists()
     assert "public@example.invalid" not in context["point"].value_ciphertext
     assert db.get(Contact, context["contact"].id).full_name == "已删除联系人"
+
+
+def test_legacy_processing_request_without_evidence_cannot_execute(db, admin_user, eligibility_context):
+    from app.models import RightsRequest
+    from app.services.rights.service import execute_rights_request
+
+    context = eligibility_context
+    request = RightsRequest(
+        org_id=admin_user.org_id,
+        subject_key=context["point"].value_hash,
+        contact_ciphertext=context["point"].value_ciphertext,
+        request_type="withdrawal",
+        status="processing",
+        due_at=utc_now() + timedelta(days=30),
+        verified_by=admin_user.id,
+        verified_at=utc_now(),
+        verification_evidence=None,
+    )
+    db.add(request)
+    db.commit()
+
+    with pytest.raises(DomainError) as error:
+        execute_rights_request(db, request, admin_user)
+
+    assert error.value.code == "IDENTITY_VERIFICATION_REQUIRED"
+    assert context["point"].outreach_eligibility != "blocked_permanently"

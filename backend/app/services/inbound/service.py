@@ -13,6 +13,7 @@ from ...models import (
     Company,
     Contact,
     ContactPoint,
+    ContactPointRawRecord,
     DataSource,
     EvidenceItem,
     FormDefinition,
@@ -54,6 +55,19 @@ def check_public_rate_limit(db: Session, slug: str, ip_address: str) -> None:
         raise DomainError(429, "RATE_LIMITED", "提交过于频繁，请稍后重试")
 
 
+def link_imported_raw_record(db: Session, point: ContactPoint, raw_record) -> None:
+    if raw_record is None:
+        return
+    existing = db.scalar(
+        select(ContactPointRawRecord).where(
+            ContactPointRawRecord.contact_point_id == point.id,
+            ContactPointRawRecord.raw_record_id == raw_record.id,
+        )
+    )
+    if existing is None:
+        db.add(ContactPointRawRecord(contact_point_id=point.id, raw_record_id=raw_record.id))
+
+
 def create_imported_contact(
     db: Session,
     company: Company,
@@ -76,6 +90,7 @@ def create_imported_contact(
         )
     )
     if existing:
+        link_imported_raw_record(db, existing, raw_record)
         return db.get(Contact, existing.contact_id)
     contact = Contact(
         org_id=company.org_id,
@@ -86,17 +101,18 @@ def create_imported_contact(
     )
     db.add(contact)
     db.flush()
-    db.add(
-        ContactPoint(
-            org_id=company.org_id,
-            contact_id=contact.id,
-            kind="email",
-            value_ciphertext=encrypt_contact_value(normalized),
-            value_hash=value_hash,
-            outreach_eligibility="blocked_pending_review",
-            raw_record_id=raw_record.id if raw_record else None,
-        )
+    point = ContactPoint(
+        org_id=company.org_id,
+        contact_id=contact.id,
+        kind="email",
+        value_ciphertext=encrypt_contact_value(normalized),
+        value_hash=value_hash,
+        outreach_eligibility="blocked_pending_review",
+        raw_record_id=raw_record.id if raw_record else None,
     )
+    db.add(point)
+    db.flush()
+    link_imported_raw_record(db, point, raw_record)
     return contact
 
 

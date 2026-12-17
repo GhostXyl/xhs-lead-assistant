@@ -42,6 +42,15 @@ class ContactPoint(UUIDPrimaryKey, Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
 
+class ContactPointRawRecord(UUIDPrimaryKey, Base):
+    __tablename__ = "contact_point_raw_records"
+    __table_args__ = (UniqueConstraint("contact_point_id", "raw_record_id", name="uq_contact_point_raw_record"),)
+
+    contact_point_id: Mapped[UUID] = mapped_column(ForeignKey("contact_points.id", ondelete="CASCADE"), index=True)
+    raw_record_id: Mapped[UUID] = mapped_column(ForeignKey("raw_records.id", ondelete="RESTRICT"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
 class ProcessingRecord(UUIDPrimaryKey, Base):
     __tablename__ = "processing_records"
 

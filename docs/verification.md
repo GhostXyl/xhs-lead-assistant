@@ -27,11 +27,15 @@
 - 同一运行暴露重复 E2E 使用开发数据库造成多个 `deletion` 标签和旧线索状态冲突。
 - `e946e16`：每轮 E2E 改为独立新建的 `ai_sales_e2e_test`、Redis 14 和空 Mailpit；保留原断言，不通过删除测试掩盖问题。
 
-## 当前待完成项
+## 最终完整验证
 
-- 最新环境隔离提交需要完成推送和完整 CI。
-- `make verify` 中的容量、备份与恢复步骤需要整条命令成功后才可声明通过。
-- 最终 `main` 合并与远程提交一致性尚未执行。
+- 最终运行：[CI 49961980925](https://github.com/GhostXyl/xhs-lead-assistant/actions/runs/49961980925)，提交 `0c55c9f`，状态 **success**。
+- `make verify` 完整执行成功：Compose 配置、秘密扫描、Alembic 迁移、79 项 PostgreSQL 后端测试、前端构建、Ruff、npm audit、隔离 E2E、容量、备份与恢复。
+- 容量计数断言通过：5 万企业、20 万原始记录、10 万线索、20 万互动。具体 p95、耗时和硬件信息保存在该运行的 `capacity-report` artifact（ID `17074204883`）。
+- 备份恢复演练成功：独立 `ai_sales_restore_test` 恢复后，企业数、证据数和 Alembic 版本一致，备份哈希与归档路径检查通过。
+- 每轮 E2E 使用独立 `ai_sales_e2e_test`、Redis 14 和空 Mailpit，最终完整闭环、退订、权利请求、主导航与 375px 检查通过。
+- 后续文档提交只更新本验收记录；最终合并以远程 `main` 提交核对为准。
+
 
 ## 可选能力
 

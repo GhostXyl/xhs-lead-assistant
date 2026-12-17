@@ -1,9 +1,10 @@
 import csv
+from datetime import timedelta
 
 from sqlalchemy import select
 
 from ..config import get_settings
-from ..models import BackgroundJob, Company
+from ..models import BackgroundJob, Company, utc_now
 
 
 def csv_cell(value: object) -> str:
@@ -34,4 +35,9 @@ def export_companies(db, job: BackgroundJob) -> dict:
                     company.version,
                 ]
             )
-    return {"file_name": path.name, "count": len(companies)}
+    return {
+        "file_name": path.name,
+        "count": len(companies),
+        "expires_at": (utc_now() + timedelta(days=1)).isoformat(),
+        "status": "ready",
+    }

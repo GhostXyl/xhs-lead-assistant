@@ -17,4 +17,6 @@ if [[ "$expected" != "$actual" ]]; then echo "Restore integrity mismatch" >&2; e
 restore_root="var/restore_test"
 mkdir -p "$restore_root"
 tar -xf "$backup_dir/evidence.tar" -C "$restore_root"
+restore_url="$(cd backend && RESTORE_DATABASE="$target" uv run python -c 'import os; from sqlalchemy.engine import make_url; from app.config import get_settings; print(make_url(get_settings().database_url).set(database=os.environ["RESTORE_DATABASE"]).render_as_string(hide_password=False))')"
+(cd backend && DATABASE_URL="$restore_url" uv run python -c 'from app.db import SessionLocal; from app.services.maintenance.retention import cleanup_expired_records; db=SessionLocal(); cleanup_expired_records(db); db.commit(); db.close()')
 printf 'Restore verified: database=%s counts_and_migration=%s\n' "$target" "$actual"

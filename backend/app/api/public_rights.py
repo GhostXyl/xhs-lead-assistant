@@ -8,7 +8,7 @@ from ..db import get_db
 from ..errors import DomainError
 from ..models import Organization, RightsRequest, utc_now
 from ..schemas.rights import PublicRightsRequest
-from ..security import encrypt_contact_value, normalize_email, safe_identifier_hash
+from ..security import contact_value_hash, encrypt_contact_value, normalize_email
 from ..services.inbound.service import check_public_rate_limit
 from .public import body_limit
 
@@ -33,10 +33,11 @@ def create_rights_request(
     check_public_rate_limit(db, "rights", request.client.host if request.client else "unknown")
     item = RightsRequest(
         org_id=organization.id,
-        subject_key=safe_identifier_hash(email),
+        subject_key=contact_value_hash("email", email),
         contact_ciphertext=encrypt_contact_value(email),
         request_type=payload.request_type,
         due_at=utc_now() + timedelta(days=30),
+        payload={"correction": payload.correction} if payload.correction else {},
     )
     db.add(item)
     db.commit()

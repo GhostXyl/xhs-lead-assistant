@@ -84,7 +84,7 @@ jobs:
         id: verify
         run: |
           set -o pipefail
-          make verify | tee var/verify.log
+          make verify 2>&1 | tee var/verify.log
       - name: Publish final verification diagnostics
         if: failure() && steps.verify.outcome == 'failure'
         run: python scripts/report_ci_failure.py var/verify.log

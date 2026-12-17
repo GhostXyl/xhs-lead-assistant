@@ -69,9 +69,12 @@ def update_request(
     if (item.status, body.status) not in transitions:
         raise DomainError(409, "INVALID_STATE_TRANSITION", "权利请求必须按核验和处理流程流转")
     before = {"status": item.status, "version": item.version}
-    if body.status == "verifying":
+    if body.status == "processing":
+        if not body.verification_evidence or not body.verification_evidence.strip():
+            raise DomainError(422, "IDENTITY_VERIFICATION_REQUIRED", "进入处理前必须提供身份核验依据")
         item.verified_by = actor.id
         item.verified_at = utc_now()
+        item.verification_evidence = body.verification_evidence.strip()
     result = execute_rights_request(db, item, actor) if body.status == "completed" else None
     item.status = body.status
     item.resolution = body.resolution + (f"；{result['summary']}" if result else "")

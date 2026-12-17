@@ -54,3 +54,22 @@ def test_custom_email_and_typed_fields_are_supported_and_masked(client, admin_us
     assert values["work_email"] == "w***@example.invalid"
     assert values["interests"] == ["A", "B"]
     assert values["accepted"] is True
+
+
+def test_select_options_are_required_and_validated(client, admin_user, source):
+    login(client)
+    response = client.post(
+        "/api/v1/forms",
+        json={
+            "name": "无效选项表单",
+            "slug": "invalid-options",
+            "fields": [{"name": "topic", "type": "select", "label": "主题", "required": True, "options": []}],
+            "notice_version": "notice-v1",
+            "notice_text": NOTICE,
+            "source_id": str(source.id),
+            "settings": {"success_message": "已收到您的咨询"},
+        },
+        headers=csrf_headers(client),
+    )
+
+    assert response.status_code == 422

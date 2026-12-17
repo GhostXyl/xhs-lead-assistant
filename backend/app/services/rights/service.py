@@ -8,9 +8,11 @@ from ...errors import DomainError
 from ...models import (
     Contact,
     ContactPoint,
+    EvidenceItem,
     FormSubmission,
     Interaction,
     ProcessingRecord,
+    RawRecord,
     RightsRequest,
     User,
     utc_now,
@@ -68,6 +70,27 @@ def execute_rights_request(db, request: RightsRequest, actor: User) -> dict:
                 submission.payload = {"redacted": True, "consent": submission.payload.get("consent", {})}
             for interaction in db.scalars(select(Interaction).where(Interaction.contact_id == contact.id)).all():
                 interaction.content_text = None
+            if point.raw_record_id:
+                raw = db.get(RawRecord, point.raw_record_id)
+                if raw:
+                    raw.payload = {"redacted": True}
+                evidence_items = db.scalars(
+                    select(EvidenceItem).where(EvidenceItem.raw_record_id == point.raw_record_id)
+                ).all()
+                for evidence in evidence_items:
+                    evidence.excerpt = None
+                    if evidence.storage_path:
+                        root = get_settings().import_storage_path.resolve()
+                        original = (root / evidence.storage_path).resolve()
+                        if not original.is_relative_to(root):
+                            raise DomainError(422, "EVIDENCE_UNAVAILABLE", "原始文件路径无效")
+                        shared = db.scalars(
+                            select(EvidenceItem).where(EvidenceItem.storage_path == evidence.storage_path)
+                        ).all()
+                        for item in shared:
+                            item.storage_path = None
+                        original.unlink(missing_ok=True)
+                    evidence.storage_path = None
             point.value_hash = token_digest(uuid4().hex)
             point.value_ciphertext = encrypt_contact_value("deleted")
             point.outreach_eligibility = "blocked_permanently"

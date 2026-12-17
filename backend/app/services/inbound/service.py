@@ -61,6 +61,7 @@ def create_imported_contact(
     email: str,
     source: DataSource,
     actor_id: UUID,
+    raw_record=None,
 ) -> Contact:
     try:
         normalized = normalize_email(email)
@@ -93,6 +94,7 @@ def create_imported_contact(
             value_ciphertext=encrypt_contact_value(normalized),
             value_hash=value_hash,
             outreach_eligibility="blocked_pending_review",
+            raw_record_id=raw_record.id if raw_record else None,
         )
     )
     return contact

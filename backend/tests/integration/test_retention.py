@@ -82,3 +82,24 @@ def test_retention_cleanup_is_idempotent(db, admin_user, source, eligibility_con
     db.commit()
     assert db.query(RawRecord).count() == 1
     assert db.query(EvidenceItem).count() == 1
+
+
+def test_new_valid_record_prevents_old_expired_record_from_blocking_again(db, eligibility_context):
+
+    context = eligibility_context
+    old = processing_record(context, expires_at=utc_now() - timedelta(days=1))
+    db.add(old)
+    db.commit()
+    cleanup_expired_records(db)
+    db.commit()
+    assert context["point"].outreach_eligibility == "blocked_pending_review"
+
+    renewed = processing_record(context, expires_at=utc_now() + timedelta(days=30))
+    db.add(renewed)
+    context["point"].outreach_eligibility = "eligible_for_requested_followup"
+    db.commit()
+    cleanup_expired_records(db)
+    db.commit()
+
+    assert context["point"].outreach_eligibility == "eligible_for_requested_followup"
+    assert old.cleaned_at is not None

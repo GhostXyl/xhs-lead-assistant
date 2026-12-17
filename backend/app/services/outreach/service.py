@@ -4,7 +4,7 @@ import time
 from datetime import UTC, timedelta
 from email.message import EmailMessage
 from email.utils import formataddr
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -408,6 +408,11 @@ def schedule_send_retry(session: Session, task: OutreachTask, reason: str, avail
     return job
 
 
+def stable_message_id(task: OutreachTask) -> str:
+    digest = hashlib.sha256(f"{task.id}:{task.content_sha256}".encode()).hexdigest()[:32]
+    return f"<{digest}@ai-sales.local>"
+
+
 def validate_send_environment() -> None:
     settings = get_settings()
     if settings.mail_provider == "smtp" and not settings.enable_real_sending:
@@ -432,13 +437,17 @@ def send_task(
             raise DomainError(404, "NOT_FOUND", "触达任务不存在")
         if task.status in {"sent", "suppressed", "cancelled", "sending"}:
             return {"status": task.status, "task_id": str(task.id)}
-        lock_keys = acquire_send_locks(session, task.org_id, task.contact_point_id)
+        lock_keys = acquire_send_locks(session, task.org_id, task.lead_id, task.contact_point_id)
         if session.bind.dialect.name == "postgresql":
             task = session.scalar(statement.with_for_update().execution_options(populate_existing=True))
         if task.status in {"sent", "suppressed", "cancelled", "sending"}:
             return {"status": task.status, "task_id": str(task.id)}
         if task.status != "queued":
             raise DomainError(409, "APPROVAL_INVALID", "任务不在待发送状态")
+        if task.scheduled_at:
+            scheduled_at = task.scheduled_at if task.scheduled_at.tzinfo else task.scheduled_at.replace(tzinfo=UTC)
+            if scheduled_at > utc_now():
+                return {"status": "scheduled", "task_id": str(task.id), "scheduled_at": scheduled_at.isoformat()}
         try:
             validate_send_environment()
             lead = session.get(Lead, task.lead_id)
@@ -539,7 +548,7 @@ def send_task(
         message["From"] = formataddr((settings.mail_from_name, settings.mail_from_address))
         message["To"] = recipient
         message["Subject"] = task.subject
-        message["Message-ID"] = f"<{uuid4()}@ai-sales.local>"
+        message["Message-ID"] = stable_message_id(task)
         message["List-Unsubscribe"] = f"<{unsubscribe_url}>"
         message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
         message.set_content(

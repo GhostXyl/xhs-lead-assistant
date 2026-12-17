@@ -232,6 +232,7 @@ def execute_import(batch_id: UUID | str, session_factory: sessionmaker = Session
                         mapped["contact_email"],
                         source,
                         batch.created_by,
+                        raw_record=raw,
                     )
             if not mapped.get("identifier_value"):
                 counts["missing_identifier"] += 1

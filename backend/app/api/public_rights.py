@@ -10,12 +10,11 @@ from ..models import Organization, RightsRequest, utc_now
 from ..schemas.rights import PublicRightsRequest
 from ..security import contact_value_hash, encrypt_contact_value, normalize_email
 from ..services.inbound.service import check_public_rate_limit
-from .public import body_limit
 
 router = APIRouter(prefix="/api/public/v1", tags=["public-rights"])
 
 
-@router.post("/rights-requests", status_code=202, dependencies=[Depends(body_limit)])
+@router.post("/rights-requests", status_code=202)
 def create_rights_request(
     payload: PublicRightsRequest,
     request: Request,

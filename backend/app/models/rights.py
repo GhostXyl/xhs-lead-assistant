@@ -19,6 +19,7 @@ class RightsRequest(UUIDPrimaryKey, Base):
     resolution: Mapped[str | None] = mapped_column(Text)
     verified_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verification_evidence: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     report_path: Mapped[str | None] = mapped_column(String(500))
     version: Mapped[int] = mapped_column(default=1)

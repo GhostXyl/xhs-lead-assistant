@@ -15,3 +15,4 @@ class RightsUpdate(BaseModel):
     version: int = Field(ge=1)
     status: Literal["verifying", "processing", "completed", "rejected"]
     resolution: str = Field(min_length=1, max_length=4000)
+    verification_evidence: str | None = Field(default=None, max_length=2000)

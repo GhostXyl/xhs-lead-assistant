@@ -91,3 +91,21 @@ def test_published_form_slug_cannot_be_claimed_by_another_org(client, db, admin_
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "SLUG_UNAVAILABLE"
+
+
+def test_published_form_revision_supersedes_parent_instead_of_blocking(client, admin_user, source, db):
+    from app.api.public import published_form
+
+    form = create_form(client, source)
+    login(client)
+    revised = client.patch(
+        f"/api/v1/forms/{form['id']}",
+        json={"revision": form["revision"], "notice_text": NOTICE + " 新版本补充说明。"},
+        headers=csrf_headers(client),
+    )
+    assert revised.status_code == 200
+    published = client.post(f"/api/v1/forms/{revised.json()['id']}/publish", headers=csrf_headers(client))
+    assert published.status_code == 200, published.text
+    assert published.json()["version"] == 2
+    current = published_form(db, form["slug"])
+    assert str(current.id) == published.json()["id"]

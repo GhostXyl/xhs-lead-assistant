@@ -17,6 +17,7 @@ from ...models import (
     utc_now,
 )
 from ..audit.service import append_audit
+from ..outreach.locks import lock_lead_for_update
 
 SCORE_FIELDS = (
     "target_region",
@@ -161,6 +162,7 @@ def transition_lead_state(lead: Lead, action: str, reason: str) -> str:
 
 
 def change_lead_state(db: Session, lead: Lead, actor: User, action: str, reason: str, version: int) -> Lead:
+    lock_lead_for_update(db, lead.id)
     lead = db.scalar(select(Lead).where(Lead.id == lead.id).with_for_update().execution_options(populate_existing=True))
     if lead.version != version:
         raise DomainError(409, "VERSION_CONFLICT", "线索版本已变化")

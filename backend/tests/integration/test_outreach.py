@@ -10,6 +10,7 @@ import httpx
 import pytest
 import redis
 
+from app.errors import DomainError
 from app.models import (
     AIRun,
     BackgroundJob,
@@ -525,3 +526,111 @@ def test_different_tasks_same_recipient_are_serialized_with_unsubscribe(db, admi
     assert provider.max_active == 1
     assert len(provider.calls) <= 1
     assert all(call < suppression_completed[0] for call in provider.calls)
+
+
+def test_temporary_retry_uses_stable_message_id(db, admin_user, outreach_context):
+    point = outreach_context["point"]
+    task = OutreachTask(
+        org_id=point.org_id,
+        lead_id=outreach_context["lead"].id,
+        contact_point_id=point.id,
+        created_by=admin_user.id,
+        purpose="requested_followup",
+        template_version="followup_v1",
+        subject="稳定 Message-ID",
+        body_text="合成正文",
+        status="queued",
+        approved_by=admin_user.id,
+        approved_at=utc_now(),
+    )
+    task.content_sha256 = compute_content_hash(task.subject, task.body_text, point.id, task.purpose)
+    db.add(task)
+    db.flush()
+    db.add(
+        OutreachApproval(task_id=task.id, actor_id=admin_user.id, action="approve", content_sha256=task.content_sha256)
+    )
+    db.commit()
+
+    class TemporaryOnceProvider:
+        def __init__(self):
+            self.ids = []
+
+        def send(self, message):
+            self.ids.append(message["Message-ID"])
+            if len(self.ids) == 1:
+                raise DomainError(503, "MAIL_TEMPORARY_FAILURE", "合成临时故障")
+            return MailResult(provider_message_id=message["Message-ID"])
+
+    provider = TemporaryOnceProvider()
+    first = send_task(task.id, session_factory=TestingSessionLocal, mail_provider=provider)
+    assert first["status"] == "retry_scheduled"
+    task.scheduled_at = utc_now() - timedelta(seconds=1)
+    db.commit()
+    second = send_task(task.id, session_factory=TestingSessionLocal, mail_provider=provider)
+
+    assert second["status"] == "sent"
+    assert provider.ids[0] == provider.ids[1]
+
+
+@pytest.mark.skipif(IS_SQLITE or os.name == "nt", reason="Lead/send lock ordering requires PostgreSQL")
+def test_disqualify_waits_for_inflight_send(db, admin_user, outreach_context):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    point = outreach_context["point"]
+    task = OutreachTask(
+        org_id=point.org_id,
+        lead_id=outreach_context["lead"].id,
+        contact_point_id=point.id,
+        created_by=admin_user.id,
+        purpose="requested_followup",
+        template_version="followup_v1",
+        subject="驳回与发送锁",
+        body_text="合成正文",
+        status="queued",
+        approved_by=admin_user.id,
+        approved_at=utc_now(),
+    )
+    task.content_sha256 = compute_content_hash(task.subject, task.body_text, point.id, task.purpose)
+    db.add(task)
+    db.flush()
+    db.add(
+        OutreachApproval(task_id=task.id, actor_id=admin_user.id, action="approve", content_sha256=task.content_sha256)
+    )
+    db.commit()
+
+    class BlockingProvider:
+        def __init__(self):
+            self.entered = threading.Event()
+            self.release = threading.Event()
+            self.finished = 0
+
+        def send(self, message):
+            self.entered.set()
+            self.release.wait(5)
+            self.finished = time.monotonic()
+            return MailResult(provider_message_id=message["Message-ID"])
+
+    provider = BlockingProvider()
+    disqualified_at = []
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        sending = executor.submit(send_task, task.id, TestingSessionLocal, provider)
+        assert provider.entered.wait(5)
+
+        def disqualify():
+            from app.services.prospecting.service import change_lead_state
+
+            with TestingSessionLocal() as session:
+                lead = session.get(Lead, outreach_context["lead"].id)
+                change_lead_state(session, lead, admin_user, "disqualify", "发送中驳回测试", 1)
+                session.commit()
+                disqualified_at.append(time.monotonic())
+
+        disqualifying = executor.submit(disqualify)
+        time.sleep(0.1)
+        provider.release.set()
+        sending.result(timeout=15)
+        disqualifying.result(timeout=15)
+
+    assert disqualified_at[0] >= provider.finished

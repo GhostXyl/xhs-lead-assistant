@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
 from ..db import get_db
 from ..errors import DomainError
 from ..models import FormDefinition, Organization
@@ -24,16 +23,6 @@ def published_form(db: Session, slug: str) -> FormDefinition:
     return form
 
 
-async def body_limit(request: Request) -> None:
-    limit = get_settings().public_body_max_bytes
-    content_length = request.headers.get("Content-Length")
-    if content_length and int(content_length) > limit:
-        raise DomainError(413, "PAYLOAD_TOO_LARGE", "请求体超过大小限制")
-    body = await request.body()
-    if len(body) > limit:
-        raise DomainError(413, "PAYLOAD_TOO_LARGE", "请求体超过大小限制")
-
-
 @router.get("/{slug}")
 def get_form(slug: str, db: Session = Depends(get_db)):
     form = published_form(db, slug)
@@ -50,7 +39,7 @@ def get_form(slug: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/{slug}/submissions", status_code=202, dependencies=[Depends(body_limit)])
+@router.post("/{slug}/submissions", status_code=202)
 def submit(
     slug: str,
     payload: PublicSubmissionRequest,

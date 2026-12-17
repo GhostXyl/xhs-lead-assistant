@@ -17,6 +17,10 @@ class SMTPProvider:
                 if settings.smtp_username:
                     client.login(settings.smtp_username, settings.smtp_password)
                 client.send_message(message)
-        except (smtplib.SMTPException, OSError) as error:
-            raise DomainError(503, "MAIL_TEMPORARY_FAILURE", "SMTP 投递失败") from error
+        except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused) as error:
+            raise DomainError(409, "MAIL_PERMANENT_FAILURE", "SMTP 明确拒绝投递") from error
+        except (smtplib.SMTPServerDisconnected, OSError) as error:
+            raise DomainError(503, "MAIL_UNKNOWN_RESULT", "SMTP 结果未知，需要人工核对") from error
+        except smtplib.SMTPException as error:
+            raise DomainError(503, "MAIL_TEMPORARY_FAILURE", "SMTP 暂时失败") from error
         return MailResult(provider_message_id=message["Message-ID"])

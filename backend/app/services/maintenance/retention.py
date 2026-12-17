@@ -30,10 +30,11 @@ def cleanup_expired_records(db) -> dict:
     now = utc_now()
     expired_processing = db.scalars(
         select(ProcessingRecord).where(
+            ProcessingRecord.cleaned_at.is_(None),
             or_(
                 and_(ProcessingRecord.expires_at.is_not(None), ProcessingRecord.expires_at <= now),
                 ProcessingRecord.withdrawn_at.is_not(None),
-            )
+            ),
         )
     ).all()
     for record in expired_processing:
@@ -41,6 +42,19 @@ def cleanup_expired_records(db) -> dict:
             continue
         point = db.get(ContactPoint, record.subject_id)
         if not point:
+            record.cleaned_at = now
+            continue
+        valid_record = db.scalar(
+            select(ProcessingRecord).where(
+                ProcessingRecord.subject_id == point.id,
+                ProcessingRecord.id != record.id,
+                ProcessingRecord.withdrawn_at.is_(None),
+                ProcessingRecord.expires_at.is_not(None),
+                ProcessingRecord.expires_at > now,
+            )
+        )
+        if valid_record:
+            record.cleaned_at = now
             continue
         if point.outreach_eligibility not in {"blocked_permanently", "blocked_pending_review"}:
             point.outreach_eligibility = "blocked_pending_review"
@@ -58,6 +72,7 @@ def cleanup_expired_records(db) -> dict:
         submissions = db.scalars(select(FormSubmission).where(FormSubmission.processing_record_id == record.id)).all()
         for submission in submissions:
             submission.payload = {"redacted": True, "consent": submission.payload.get("consent", {})}
+        record.cleaned_at = now
 
     expired_evidence = []
     expired_paths = set()

@@ -20,6 +20,16 @@ def validate_form_definition(fields: list, notice_text: str, settings: dict) -> 
             raise DomainError(422, "VALIDATION_ERROR", "表单字段名称无效或重复")
         if field.get("type") not in FIELD_TYPES or not field.get("label"):
             raise DomainError(422, "VALIDATION_ERROR", "表单字段类型或标签无效")
+        if field["type"] in {"select", "multiselect"}:
+            options = field.get("options")
+            if (
+                not isinstance(options, list)
+                or not options
+                or len(options) > 100
+                or any(not isinstance(option, str) or not option.strip() or len(option) > 100 for option in options)
+                or len(set(options)) != len(options)
+            ):
+                raise DomainError(422, "VALIDATION_ERROR", "单选／多选字段需要非空且唯一的字符串选项")
         names.add(name)
     if len(notice_text) < 80 or any(term not in notice_text for term in NOTICE_TERMS):
         raise DomainError(422, "VALIDATION_ERROR", "告知文本缺少必要内容")
@@ -58,15 +68,27 @@ def publish_form(db, form: FormDefinition, actor: User) -> FormDefinition:
     if form.status != "draft":
         raise DomainError(409, "INVALID_STATE_TRANSITION", "表单已发布")
     require_source_org(db, form.source_id, form.org_id)
-    conflicting = db.scalar(
+    conflicting = db.scalars(
         select(FormDefinition).where(
             FormDefinition.slug == form.slug,
             FormDefinition.status == "published",
             FormDefinition.id != form.id,
         )
-    )
-    if conflicting:
-        raise DomainError(409, "SLUG_UNAVAILABLE", "公开表单地址已被使用")
+    ).all()
+    if any(previous.org_id != form.org_id for previous in conflicting):
+        raise DomainError(409, "SLUG_UNAVAILABLE", "公开表单地址已被其他组织使用")
+    for previous in conflicting:
+        previous.status = "superseded"
+        append_audit(
+            db,
+            actor.id,
+            "form.supersede",
+            "form",
+            previous.id,
+            after={"superseded_by": str(form.id)},
+            org_id=form.org_id,
+        )
+    db.flush()
     validate_form_definition(form.fields, form.notice_text, form.settings)
     form.status = "published"
     form.published_at = utc_now()

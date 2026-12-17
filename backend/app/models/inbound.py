@@ -34,6 +34,7 @@ class ContactPoint(UUIDPrimaryKey, Base):
     kind: Mapped[str] = mapped_column(String(20))
     value_ciphertext: Mapped[str] = mapped_column(Text)
     value_hash: Mapped[str] = mapped_column(String(64))
+    raw_record_id: Mapped[UUID | None] = mapped_column(ForeignKey("raw_records.id", ondelete="SET NULL"))
     verification_status: Mapped[str] = mapped_column(String(30), default="unverified")
     outreach_eligibility: Mapped[str] = mapped_column(String(60), default="blocked_pending_review")
     version: Mapped[int] = mapped_column(default=1)
@@ -54,6 +55,7 @@ class ProcessingRecord(UUIDPrimaryKey, Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cleaned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evidence_id: Mapped[UUID | None] = mapped_column(ForeignKey("evidence_items.id", ondelete="SET NULL"))
 
 

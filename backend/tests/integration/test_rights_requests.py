@@ -28,7 +28,12 @@ def test_rights_request_is_minimal_masked_and_audited(client, admin_user, organi
     ]:
         completed = client.patch(
             f"/api/v1/rights-requests/{record.id}",
-            json={"version": record.version, "status": status, "resolution": resolution},
+            json={
+                "version": record.version,
+                "status": status,
+                "resolution": resolution,
+                "verification_evidence": "合成身份核验材料-001" if status == "processing" else None,
+            },
             headers=csrf_headers(client),
         )
         assert completed.status_code == 200, completed.text

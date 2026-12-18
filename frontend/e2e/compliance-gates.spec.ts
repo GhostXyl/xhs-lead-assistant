@@ -20,6 +20,24 @@ test("safe provider labels are visible in the workspace", async ({ page }) => {
 });
 
 
+test("public form HTML is rendered as inert text in the internal workspace", async ({ page }) => {
+  const payload = `<img src=x onerror="document.title='stage7-xss'">`;
+  await page.goto("/f/product-inquiry");
+  await page.getByLabel("姓名").fill("合成 XSS 联系人");
+  await page.getByLabel("企业").fill(payload);
+  await page.getByLabel("邮箱").fill(`xss-${Date.now()}@example.invalid`);
+  await page.getByLabel("咨询内容").fill(payload);
+  await page.getByLabel("回应本次咨询").check();
+  await page.getByRole("button", { name: "提交咨询" }).click();
+  await expect(page.getByText("已收到您的咨询")).toBeVisible();
+
+  await login(page);
+  await page.goto("/companies");
+  await expect(page.getByText(payload, { exact: true }).first()).toBeVisible();
+  await expect(page.locator("img[onerror]")).toHaveCount(0);
+  await expect(page).toHaveTitle("AI Sales · 统一客户池");
+});
+
 test("public rights request reaches the masked internal workbench", async ({ page }) => {
   await page.goto("/f/product-inquiry");
   await page.getByRole("link", { name: /需要查阅、更正或删除/ }).click();

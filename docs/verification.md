@@ -1,5 +1,7 @@
 # AI Sales 验收记录
 
+> 阶段 7 干净 checkout 的附录 C 最终报告见 [`docs/acceptance-stage7.md`](acceptance-stage7.md)。
+
 ## 范围与环境
 
 - 测试数据：仅仓库内合成 fixture 与 `example.invalid` 保留域名。

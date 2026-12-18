@@ -86,6 +86,7 @@ RESTORE_CONFIRM=RESTORE_AI_SALES_DEMO RESTORE_DATABASE=ai_sales_restore_test mak
 - `docs/data-sources.md`：来源登记和导入操作
 - `docs/operations.md`：运行、备份、恢复、容量和排障
 - `docs/verification.md`：最终实际命令、结果与未验证项
+- `docs/acceptance-stage7.md`：阶段 7 干净 checkout 的附录 C 最终验收报告
 - `docs/superpowers/plans/2026-12-16-ai-sales-mvp.md`：分阶段实施记录
 
 `.env`、真实客户文件、证据、导出、数据库卷和测试产物不会进入 Git。`scripts/check_no_secrets.py` 提供基础秘密检查。
